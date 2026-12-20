@@ -102,7 +102,7 @@ body.pro .tool.pro{display:flex}
 #hudRoute{left:14px;top:14px;display:flex;gap:10px;align-items:center;background:rgba(10,30,22,.78);padding:8px 12px;border-radius:12px}
 #hudRoute canvas{width:40px;height:46px}
 #hudRoute b{font-size:17px;display:block}
-#hudRoute small{color:#cfe8da}
+#hudRoute small{color:#cfe8da}#hudRoute em{display:block;font-style:normal;font-size:12px;font-weight:700;color:#ffd23f}#hudRoute em[hidden]{display:none}
 #hudNext{right:14px;top:14px;background:rgba(10,30,22,.78);border-radius:12px;padding:8px 12px;min-width:210px;font-size:14px}
 #hudNext div{display:flex;justify-content:space-between;gap:12px;padding:2px 0}
 #hudNext b{color:var(--yel)}
@@ -117,7 +117,7 @@ body.pro .tool.pro{display:flex}
 /* first-person view: the car's own screens show speed and the map, so the big readouts step aside and nothing covers the mirrors */
 #drive.ck #mini,#drive.ck #speedo{display:none}
 #drive.ck #prompt{left:auto;right:14px;bottom:14px;transform:none;max-width:min(46%,560px);font-size:15px;padding:7px 13px;background:rgba(16,74,48,.88);text-align:right} /* first-person: E offers and notices sit low on the dashboard, off the windscreen */
-#drive.ck #region{right:auto;left:calc(50% - 150px);top:150px}
+#drive.ck #region{right:auto;left:14px;top:230px;width:230px;padding:7px 10px 6px;max-height:calc(48% - 120px);overflow:auto;background:rgba(10,30,22,.82)}#drive.ck #region .rinfo h3{font-size:15px}#drive.ck #region .rrow{font-size:12.5px}#drive.ck #region .rrow span{flex-basis:66px}
 #drive.ck #hudNext{right:auto;left:14px;top:84px;min-width:0;width:230px;font-size:13px;padding:6px 10px;background:rgba(10,30,22,.62)}
 #whud{left:14px;bottom:70px;font-size:12px;background:rgba(10,30,22,.75);padding:4px 9px;border-radius:8px}#whud[hidden],#whl[hidden]{display:none}
 #whl{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:60;pointer-events:auto}
@@ -199,7 +199,7 @@ body.touch #mini{bottom:auto;top:84px;left:14px;width:96px;height:128px}
 body.touch #drive.ck #hudNext{top:84px}
 body.touch #hudNext{min-width:0;font-size:12.5px;padding:6px 9px;max-width:46%}
 body.touch #hudRoute{padding:5px 9px;gap:7px;max-width:50%}body.touch #hudRoute canvas{width:30px;height:35px}body.touch #hudRoute b{font-size:14px}body.touch #hudRoute small{font-size:12px}
-body.touch #region{width:min(300px,80vw);top:60px;max-height:calc(100% - 190px);overflow:auto}
+body.touch #region{width:min(300px,80vw);top:60px;max-height:calc(100% - 190px);overflow:auto}body.touch #drive.ck #region{left:auto;right:8px;top:60px;width:min(250px,40vw);max-height:calc(100% - 200px)}
 #tcTip{position:absolute;left:50%;top:40%;transform:translateX(-50%);background:rgba(10,30,22,.9);border:2px solid #fff;border-radius:12px;padding:10px 14px;font-weight:700;text-align:center;pointer-events:none}
 #tcTip[hidden]{display:none}
 @media(max-height:430px){body.touch #mini{display:none}body.touch #tc .steer{width:66px;height:66px}#tcR{left:calc(90px + env(safe-area-inset-left))}#tcGas{height:96px;width:72px}#tcBrk{height:70px;width:72px;right:calc(94px + env(safe-area-inset-right))}#tcRow button{height:38px;font-size:12px;padding:0 7px}body.touch #speedo b{font-size:32px}#tcRow{width:min(340px,calc(100% - 440px))}}
@@ -248,7 +248,7 @@ body.touch #region{width:min(300px,80vw);top:60px;max-height:calc(100% - 190px);
 <div id="toast" hidden></div>
 <div id="drive" hidden>
   <canvas id="gl"></canvas>
-  <div class="hud" id="hudRoute"><canvas id="hudShield" width="80" height="92"></canvas><div><b id="hudName"></b><small id="hudDir"></small></div></div>
+  <div class="hud" id="hudRoute"><canvas id="hudShield" width="80" height="92"></canvas><div><b id="hudName"></b><small id="hudDir"></small><em id="hudMode" hidden></em></div></div>
   <div class="hud" id="hudNext"></div>
   <div class="hud" id="tunnelTag" hidden></div>
   <canvas class="hud" id="mini" width="300" height="400"></canvas>
@@ -3252,6 +3252,7 @@ function paddyTex() {
 }
 const MATS = () => ({
   exitFrame: new THREE.MeshLambertMaterial({ color: 0x1fbf62, emissive: 0x12904a }),
+  sos: new THREE.MeshLambertMaterial({ color: 0xd8461e, emissive: 0x6a1a08 }), sosLamp: new THREE.MeshLambertMaterial({ color: 0xffb020, emissive: 0xd07000 }),
   concrete: new THREE.MeshLambertMaterial({ color: 0xc9c5bc, side: THREE.DoubleSide }),
   deck: new THREE.MeshLambertMaterial({ color: 0xb4b0a6, side: THREE.DoubleSide }),
   rail: new THREE.MeshPhongMaterial({ color: 0xb8c0c6, specular: 0x9aa4aa, shininess: 60, side: THREE.DoubleSide }),
@@ -3313,7 +3314,7 @@ const TILE = 2500;
 const CULL_I = { rpost: 1000, ypost: 700, blockout: 600, refW: 500, refY: 500, glare: 700, tree: 6000, bld: 13000, groof: 7000, house: 7000, post: 1000, lamp: 2200, lampS: 2200, footL: 1500, jetfan: 1200, kmpost: 900, redLamp: 1500, exitFrame: 1200, paddy: 6000 };
 function cullDist(key) {
   if (/^(road|nroad|deck|concrete|pier|tower|arch|slope|lr\d|rail|steel|bld)/.test(key)) return 13000;
-  if (/^(tunnel|ttile|tcurb|tray|tchev|rampT|roadT|pass|pfloor|gpanel)/.test(key)) return 3500;
+  if (/^(tunnel|ttile|tcurb|tray|tchev|rampT|roadT|pass|pfloor|gpanel|bayF|baySign)/.test(key)) return 3500;
   if (/^(tpaint|gpink|ggreen|mstripe|mtop|mchev|hp|raEV|lpad|walk|lot|raLot|raTile|raGrass|glare|sbar|hood|ramp|tplaza|capY|railG|nscreen)/.test(key)) return 3000;
   return 6000;
 }
@@ -3401,6 +3402,10 @@ function finishBuckets(world) {
     lcs: new THREE.MeshBasicMaterial({ map: lcsTex, side: THREE.DoubleSide }), lcsLim: new THREE.MeshBasicMaterial({ map: limTex, side: THREE.DoubleSide }), lcsLim80: new THREE.MeshBasicMaterial({ map: lim80Tex, side: THREE.DoubleSide }),
     exitBoxR: new THREE.MeshBasicMaterial({ map: exitBoxTex(true), side: THREE.DoubleSide }), exitBoxL: new THREE.MeshBasicMaterial({ map: exitBoxTex(false), side: THREE.DoubleSide }),
     ceilSign: new THREE.MeshBasicMaterial({ map: ceilTex, side: THREE.DoubleSide }),
+    bayF: new THREE.MeshBasicMaterial({ color: 0x46494d, side: THREE.DoubleSide }),
+    baySign: new THREE.MeshBasicMaterial({ map: simpleTex(320, 128, (x, w, h) => { x.fillStyle = '#0f6b3c'; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 5; x.strokeRect(6, 6, w - 12, h - 12);
+      x.fillStyle = '#1d4fa8'; x.fillRect(20, 20, 88, 88); x.strokeRect(20, 20, 88, 88); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = "900 72px 'Noto Sans KR', sans-serif"; x.fillText('P', 64, 68);
+      x.font = "900 34px 'Noto Sans KR', sans-serif"; x.fillText('비상주차대', 212, 52); x.font = "700 20px sans-serif"; x.fillText('EMERGENCY BAY', 212, 92); }), side: THREE.DoubleSide }),
     wglow: new THREE.MeshBasicMaterial({ map: wglowTex, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -5 }),
     ...Object.fromEntries([0xff3b3b, 0xff9a2e, 0xffe83a, 0x3dff6a, 0x35c8ff, 0x3a5bff, 0xb04bff].map((c, i) => ['rain' + i, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })])),
     ttile: new THREE.MeshBasicMaterial({ map: tileTex, side: THREE.DoubleSide }),
@@ -3545,6 +3550,12 @@ function buildRoute(R) {
   // terminal toll plazas: find a straight-enough spot on the ground and keep guardrails and roadside clutter out of it
   R.tolls = [];
   for (const t of r.terms) { const d = t.i === 0 ? -1 : 1, sc = tollSpot(R, d); R.tolls.push({ t, d, sc }); const c = sc !== null ? sc : d > 0 ? R.len - 160 : 160, L = sc !== null ? TZ_L + 20 : 90; for (let k = 0; k < M; k++) if (Math.abs(R.S[k] - c) < L) R.rz[k] = 1; }
+  { // traffic eases off through a toll plaza (open-road hi-pass lanes are 80 km/h): a speed factor per point, folded into the traffic flow
+    const cs = R.tolls.map(t => t.sc !== null ? t.sc : t.d > 0 ? R.len - 160 : 160);
+    if (cs.length && !R.TF) { const TF = new Float32Array(M).fill(1), G0 = R.GF, GF = new Float64Array(M);
+      for (let k = 0; k < M; k++) for (const c of cs) { const dd = Math.abs(R.S[k] - c); if (dd < 380) TF[k] = Math.min(TF[k], lerp(0.64, 1, sstep(35, 380, dd))); }
+      for (let k = 1; k < M; k++) GF[k] = GF[k - 1] + (G0[k] - G0[k - 1]) / Math.max(0.3, (TF[k] + TF[k - 1]) / 2);
+      R.GF = GF; R.TF = TF; } }
   const subRuns = (a, b) => { const out = []; let st = -1; for (let k = a; k <= b; k++) { const ok = !R.rz[k]; if (ok && st < 0) st = k; if ((!ok || k === b) && st >= 0) { const e = ok ? k : k - 1; if (e - st >= 1) out.push([st, e]); st = -1; } } return out; };
   for (const [t, a, b, nl] of runs) {
     const F = routeFrames(R, a, b), hw = 2.0 + nl * 3.6 + 3.0, taper = lsOf(a) < 0;
@@ -3711,6 +3722,9 @@ function buildRoadside(R) {
   }
 }
 // 국도 tunnels have no hard shoulder: the tube wall stands about 1.2 m past the edge line (a 측대 and the walkway)
+const BAY_H = 20, BAY_T = 15, BAY_W = 3.0;
+function bayW(c, s) { const d = Math.abs(s - c); return BAY_W * (1 - sstep(BAY_H, BAY_H + BAY_T, d)); }
+function bayAt(R, s) { let w = 0; for (const b of R.bays || []) if (Math.abs(s - b.c) < BAY_H + BAY_T) w = Math.max(w, bayW(b.c, s)); return w; }
 function tunHW(R, k) { return R.nat ? 2.0 + Math.max(1, R.LN[k]) * 3.6 + 1.2 : R.HW[k]; }
 function buildTunnel(R, a, b) {
   const nat = !!R.nat, hw = tunHW(R, clamp((a + b) >> 1, 0, R.M - 1)), tw = (hw - 1.2) / 2 + 0.9, TILE = 3.4, CURB = 0.5;
@@ -3718,6 +3732,9 @@ function buildTunnel(R, a, b) {
   // cross passages to the other tube: people every 250 m, every third one wide enough for cars
   const sA = R.S[a], sB = R.S[b], ex = [];
   for (let q = 1, ss = sA + 250; ss < sB - 120; q++, ss += 250) { const veh = q % 3 === 0; ex.push({ s: ss, veh, hl: veh ? 2.6 : 0.75, dh: veh ? 4.0 : 2.3 }); }
+  // 비상주차대: in expressway tunnels of 1 km or more, a lay-by on the outer side about every 750 m (40 m long, 3 m deep, tapered in and out), clear of the cross passages
+  const bays = []; R.bays = R.bays || [];
+  if (!nat && sB - sA >= 1000) for (let ss = sA + 500; ss < sB - 300; ss += 750) { let c0 = ss; for (let t = 0; t < 6 && ex.some(e => Math.abs(e.s - c0) < BAY_H + BAY_T + e.hl + 4); t++) c0 += 30; if (c0 < sB - 300 && !ex.some(e => Math.abs(e.s - c0) < BAY_H + BAY_T + e.hl + 4)) { bays.push({ c: c0 }); R.bays.push({ c: c0 }); } }
   for (const e of ex) {
     const P = (ss, lat, y) => { const o = posAt(R, ss, lat, {}); return [o.x, o.y + y, o.z]; }, s1 = e.s - e.hl, s2 = e.s + e.hl, w = 0.32;
     quad('pass', P(s1, -w, 0), P(s1, w, 0), P(s1, w, e.dh), P(s1, -w, e.dh)); quad('pass', P(s2, -w, 0), P(s2, w, 0), P(s2, w, e.dh), P(s2, -w, e.dh));
@@ -3739,9 +3756,20 @@ function buildTunnel(R, a, b) {
     const curb = (x0, x1) => [[x0, 0, 0], [x0, CURB, 0.4], [x1, CURB, 1]];
     const outerCurb = curb(sd * (hw - 0.72), sd * (hw + 0.4)), innerCurb = curb(sd * 1.05, sd * 0.2);
     let s0 = sA;
-    const segs = []; for (const e of ex) { segs.push([s0, e.s - e.hl, null]); segs.push([e.s - e.hl, e.s + e.hl, e]); s0 = e.s + e.hl; } segs.push([s0, sB, null]);
-    for (const [p0, p1, e] of segs) {
+    const segs0 = []; for (const e of ex) { segs0.push([s0, e.s - e.hl, null]); segs0.push([e.s - e.hl, e.s + e.hl, e]); s0 = e.s + e.hl; } segs0.push([s0, sB, null]);
+    const segs = []; for (const g of segs0) { if (g[2]) { segs.push(g); continue; } let a0 = g[0]; for (const b of bays) { const b0 = b.c - BAY_H - BAY_T, b1 = b.c + BAY_H + BAY_T; if (b0 >= a0 && b1 <= g[1]) { segs.push([a0, b0, null]); segs.push([b0, b1, null, b]); a0 = b1; } } segs.push([a0, g[1], null]); }
+    for (const [p0, p1, e, bay] of segs) {
       if (p1 - p0 < 0.05) continue;
+      if (bay) { // the lay-by: the outer wall, walkway and cable tray step out by up to 3 m and come back; asphalt fills the widening
+        const Fb = []; for (let q = p0; q < p1 - 0.5; q += 2.5) Fb.push(frameAt(R, q)); Fb.push(frameAt(R, p1)); const Wf = Fb.map(f => bayW(bay.c, f.s));
+        const vaultW = W => { const c2 = c + sd * W / 2, tw2 = tw + W / 2, xo = xout + sd * W, sh = [[xo, TILE, 0], [xo, 4.4, 0.08]]; for (let q = 0; q <= 12; q++) { const ang = q / 12 * Math.PI; sh.push([c2 + sd * Math.cos(ang) * tw2, 4.4 + Math.sin(ang) * 3.8, 0.1 + 0.8 * q / 12]); } sh.push([xin, TILE, 1]); return sh; };
+        sweepVar('tunnel', Fb, i => vaultW(Wf[i]), 30, true);
+        sweepVar('ttile', Fb, i => wall(xout + sd * Wf[i], 0, TILE), 4, true); sweepVar('ttile', Fb, () => wall(xin, 0, TILE), 4, true);
+        sweepVar('tcurb', Fb, i => curb(sd * (hw - 0.72 + Wf[i]), sd * (hw + 0.4 + Wf[i])), 8, true); sweepVar('tcurb', Fb, () => innerCurb, 8, true);
+        sweepVar('bayF', Fb, i => [[sd * (hw - 0.72), 0.03, 0], [sd * (hw - 0.72 + Wf[i] + 0.02), 0.03, 1]], 8, true);
+        sweepVar('tray', Fb, i => { const xo = xout + sd * Wf[i]; return [[xo - sd * 0.06, 4.55, 0], [xo - sd * 0.5, 4.55, 0.4], [xo - sd * 0.5, 4.72, 0.6], [xo - sd * 0.06, 4.72, 1]]; }, 10, true);
+        continue;
+      }
       const F = framesS(R, p0, p1);
       sweep('tunnel', F, vault(e && e.veh ? e.dh : TILE), 30);
       sweep('ttile', F, wall(xout, 0, TILE), 4);
@@ -3784,6 +3812,9 @@ function buildTunnel(R, a, b) {
         box('steel', sx, xin + sd * 0.08, CURB + 0.35, 0.06, 0.7, 0.06); }
       const sF = e.s; if (sF > sA + 30 && sF < sB - 30) { /* hung from the ceiling right over the door */ const Lc = c, hy = vaultY(Lc) - 1.45; face('ceilSign', sF, Lc, 2.3, hy - 0.42, hy + 0.42); box('steel', sF, Lc - 1.6, hy + 0.75, 0.05, 0.7, 0.05); box('steel', sF, Lc + 1.6, hy + 0.75, 0.05, 0.7, 0.05); }
     }
+    for (const b of bays) { // a ‘P 비상주차대’ board hung over the lay-by where traffic enters it, and an SOS cabinet (phone, extinguisher) on its back wall
+      const sIn = b.c - sd * BAY_H, Lb = xout + sd * 1.6, hy = 3.9; face('baySign', sIn, Lb, 1.25, hy - 0.5, hy + 0.5); box('steel', sIn, Lb, hy + 0.85, 0.05, 0.7, 0.05);
+      box('sos', b.c, xout + sd * (BAY_W - 0.2), 1.45, 0.9, 1.5, 0.32); box('sosLamp', b.c, xout + sd * (BAY_W - 0.25), 2.45, 0.5, 0.18, 0.2); }
     // lane control signals (green ↓ over each lane) on a gantry just inside the portal and every 600 m, with the speed limit at the entry
     if (!nat) { const s0 = sd > 0 ? sA : sB, s1 = sd > 0 ? sB : sA, inw = sd;
       for (let q = 0, sl = s0 + inw * 28; inw * (s1 - sl) > 60; q++, sl += inw * 600) {
@@ -4684,7 +4715,7 @@ function trackStep(dt, now, P, k) {
   DRV.offer = null;
   let want = 0; if (k.ArrowLeft || k.a || k.A || k['ㅁ']) want -= 1; if (k.ArrowRight || k.d || k.D || k['ㅇ']) want += 1;
   if (want === 0 && DRV.ax && DRV.ax.hasSteer) { DRV.steer += (DRV.ax.steer - DRV.steer) * Math.min(1, dt * 30); if (Math.abs(DRV.ax.steer) > 0.04) want = Math.sign(DRV.ax.steer); } else {
-  const rate = want === 0 || want * DRV.steer < 0 ? 5 : 2.6; DRV.steer = clamp(DRV.steer + clamp(want - DRV.steer, -rate * dt, rate * dt), -1, 1); }
+  const wk = DRV.free ? want * 0.45 : want, rate = want === 0 || want * DRV.steer < 0 ? 5 : DRV.free ? 1.4 : 2.6; DRV.steer = clamp(DRV.steer + clamp(wk - DRV.steer, -rate * dt, rate * dt), -1, 1); /* free driving on keys: a gentler wheel */ }
   const wmax = Math.min(0.85, P.grip / Math.max(v, 3)) * Math.min(1, v / 2.5);
   const [kk] = idxAt(T, DRV.ts), k2 = Math.min(T.M - 1, kk + 1), dS = (T.S[k2] - T.S[kk]) || 1;
   const kap = (-(T.FX[k2] - T.FX[kk]) * T.FZ[kk] + (T.FZ[k2] - T.FZ[kk]) * T.FX[kk]) / dS;
@@ -5598,7 +5629,7 @@ function lanesSpec(R) { // per direction & lane: base speed m/s, headway s
 // the player are simulated one by one: they follow the car ahead (IDM), pass on the left where there is room, return to the
 // right afterwards, and fast drivers (150-185 km/h) also cut through on the right
 const AG_MAX = 7;
-function agFlow(R, s) { const k = idxAt(R, clamp(s, 0, R.len))[0]; const vc = R.r.vc ? R.r.vc[clamp(Math.round(k / SUB), 0, R.r.n - 1)] : 0; return (R.NZ ? NZ_LIM[R.NZ[k]] / 100 : 1) * Math.max(0.18, 1 / (1 + 0.15 * Math.pow(vc, 4))); }
+function agFlow(R, s) { const k = idxAt(R, clamp(s, 0, R.len))[0]; const vc = R.r.vc ? R.r.vc[clamp(Math.round(k / SUB), 0, R.r.n - 1)] : 0; return (R.NZ ? NZ_LIM[R.NZ[k]] / 100 : 1) * Math.max(0.18, 1 / (1 + 0.15 * Math.pow(vc, 4))) * (R.TF ? R.TF[k] : 1); }
 function agLaneOf(lat) { return (lat - 2.0) / 3.6 - 0.5; }
 function stepAgents(R, near, d, ps) {
   if (!DRV.ag || DRV.agR !== R || DRV.agD !== d) { DRV.ag = []; DRV.agR = R; DRV.agD = d; DRV.agLastT = DRV.t; DRV.agNext = DRV.t + 3; DRV.agFast = DRV.t + 12 + Math.random() * 20; }
@@ -5684,7 +5715,7 @@ function updateTraffic(R, cx) {
       if (draw) { const idx = set.n++; for (const m of set.parts) m.setMatrixAt(idx, dummy3.matrix); tot0++;
       const cc = truck ? TRUCK_COLS[Math.floor(hash(q * 17 + L.seed) * TRUCK_COLS.length)] : bus ? BUS_COLS[Math.floor(hash(q * 23 + L.seed) * BUS_COLS.length)] : vt === 'super' ? SUPER_COLS[Math.floor(hash(q * 29 + L.seed) * SUPER_COLS.length)] : CAR_COLS[Math.floor(hash(q * 131 + L.seed) * CAR_COLS.length)];
       col.setRGB(cc[0], cc[1], cc[2]); set.parts[0].setColorAt(idx, col); }
-      if (L.d === pd) near.push({ s, lane: Math.round(laneF), lat: laneOff(R, laneF), w: set.w, v: L.base * (R.NZ ? NZ_LIM[R.NZ[o.k]] / 100 : 1) * Math.max(0.18, 1 / (1 + 0.15 * Math.pow(R.r.vc ? R.r.vc[clamp(Math.round(o.k / SUB), 0, R.r.n - 1)] : 0, 4))), len: set.len });
+      if (L.d === pd) near.push({ s, lane: Math.round(laneF), lat: laneOff(R, laneF), w: set.w, v: L.base * (R.TF ? R.TF[o.k] : 1) * (R.NZ ? NZ_LIM[R.NZ[o.k]] / 100 : 1) * Math.max(0.18, 1 / (1 + 0.15 * Math.pow(R.r.vc ? R.r.vc[clamp(Math.round(o.k / SUB), 0, R.r.n - 1)] : 0, 4))), len: set.len });
     }
   }
   // free-driving cars among the lane flow: some quicker drivers who pass on the left and move back, and now and then a very fast one weaving through
@@ -6124,7 +6155,7 @@ function driveFrame(now) {
       // keyboard steering: wheel winds toward the key, back to centre when released
       let want = 0; if (k.ArrowLeft || k.a || k.A || k['ㅁ']) want -= 1; if (k.ArrowRight || k.d || k.D || k['ㅇ']) want += 1;
       if (want === 0 && DRV.ax && DRV.ax.hasSteer) DRV.steer += (DRV.ax.steer - DRV.steer) * Math.min(1, dt * 30); else { // a wheel: the car's wheels follow it
-      const rate = want === 0 || want * DRV.steer < 0 ? 5 : 2.6; DRV.steer = clamp(DRV.steer + clamp(want - DRV.steer, -rate * dt, rate * dt), -1, 1); }
+      const wk = DRV.free ? want * 0.45 : want, rate = want === 0 || want * DRV.steer < 0 ? 5 : DRV.free ? 1.4 : 2.6; DRV.steer = clamp(DRV.steer + clamp(wk - DRV.steer, -rate * dt, rate * dt), -1, 1); /* free driving on keys: a gentler wheel */ }
       const v = DRV.v, wmax = Math.min(0.85, P.grip / Math.max(v, 3)) * Math.min(1, v / 2.5);
       // the road bends under you: curvature toward the driver's right
       const [kk] = idxAt(R, DRV.s), k2 = Math.min(R.M - 1, kk + 1), dS = (R.S[k2] - R.S[kk]) || 1;
@@ -6133,7 +6164,7 @@ function driveFrame(now) {
       DRV.lat += v * Math.sin(DRV.hd) * dt;
       // walls, median barrier and guardrails
       const inT0 = R.ST[kk] === 1, half = P.w / 2 * Math.cos(DRV.hd) + P.len / 2 * Math.abs(Math.sin(DRV.hd));
-      const hwP = hwAt(R, DRV.s), lo = (inT0 ? 1.08 : 0.52) + half, hi = (inT0 ? (R.nat ? tunHW(R, kk) : hwP) - 0.75 : hwP - 0.12) - half;
+      const hwP = hwAt(R, DRV.s), lo = (inT0 ? 1.08 : 0.52) + half, hi = (inT0 ? (R.nat ? tunHW(R, kk) : hwP) - 0.75 + bayAt(R, DRV.s) : hwP - 0.12) - half;
       { // where the outer lane ends, the car follows the closing edge line over into the next lane
         const lnH = lnAt(R, DRV.s), edge = 2.0 + lnH * 3.6 - half - 0.1;
         if (!inT0 && DRV.lat > edge && lnAt(R, clamp(DRV.s + DRV.d * 40, 0, R.len)) < lnH - 0.005) DRV.lat = Math.max(edge, DRV.lat - 3 * dt);
@@ -6241,6 +6272,7 @@ function driveFrame(now) {
   updateTraffic(R, o);
   if (!DRV.signT || now - DRV.signT > 400) { DRV.signT = now; updateSigns(o.x, o.z); hud(o); }
   { const ckv = DRV.cam === 1; if (DRV.ckCls !== ckv) { DRV.ckCls = ckv; const dv = $('drive'); if (dv && dv.classList) dv.classList.toggle('ck', ckv); } }
+  { const rg = $('region'), hn = $('hudNext'); if (rg && !rg.hidden && hn) { const t = DRV.cam === 1 && !TOUCH ? Math.round((hn.offsetTop || 84) + (hn.offsetHeight || 120) + 8) + 'px' : ''; if (rg.style.top !== t) rg.style.top = t; } } // first person: the region card sits under the route list, off the windscreen
   if (DRV.cam === 1 && G.ck) cockpitRender(o, yaw, dd0, inT, now);
   headlights(inT);
   cullWorld(cam, TOUCH ? 0.75 : 1);
@@ -6253,6 +6285,8 @@ function hud(o) {
   if (TOUCH) { const man = DRV.gmode === 'manual'; $('tcGear').textContent = man ? '수동 ' + (DRV.gear || 1) + '단' : '자동'; $('tcSnd').textContent = SND.on ? '소리 끄기' : '소리 켜기'; document.body.classList.toggle('manual', man); }
   $('spd').textContent = Math.round(DRV.v * 3.6);
   $('warp').textContent = DRV.warp > 1 ? '· 3배 빠르게' : '';
+  { const md = [DRV.gmode === 'manual' ? `수동 ${DRV.gear || 1}단` : '', DRV.free ? '자유 주행' : ''].filter(Boolean).join(' · '), el = $('hudMode'); if (el && el.textContent !== md) { el.textContent = md; el.hidden = !md; } } // modes that change how the car drives are always on show
+  if (DRV.gmode === 'manual' && SND.lim && DRV.mode === 'drive') { const now = performance.now(); DRV.limT = (DRV.limT || 0) + 0.4; if (DRV.limT > 1.1 && now - (DRV.limHint || -1e9) > 20000) { DRV.limHint = now; toast(`수동 ${DRV.gear || 1}단 최고 속도예요 · X로 기어 올리기 (G: 자동 기어)`); } } else DRV.limT = 0;
   const ne = DRV.trk ? [] : nextEvents(R).slice(0, 3);
   const end = DRV.d > 0 ? R.len - DRV.s : DRV.s; DRV.hudNe = ne; DRV.hudEnd = end;
   { // speed cameras ahead: a row on the route panel; driving past one faster than its limit flashes 과속! (no fine, no slowing down)
