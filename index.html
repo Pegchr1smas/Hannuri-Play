@@ -2,7 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <title>한누리 고속도로</title>
 <meta name="claude:search" content="한국 고속도로를 닮은 노선을 직접 설계하고 3D로 달려 보는 브라우저 게임. 산맥, 섬이 많은 남쪽 바다, 넓은 평야, 막히는 수도권이 있는 가상의 나라 지도 위에 노선을 그으면 터널, 교량, IC, JC, 휴게소가 들어가고, 초록 이정표와 터널 비상구 표지가 있는 길을 운전할 수 있다. 도로 건설 시뮬레이션과 드라이브 게임을 합친 형태.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -11,7 +12,7 @@
 :root{color-scheme:dark;--bg:#0e1a15;--panel:#15251e;--panel2:#1c3128;--line:#2b4639;--ink:#eef3ef;--dim:#9fb5a9;--sign:#0a6b45;--sign2:#0d7f53;--shield:#1d4fa0;--red:#d7312e;--yel:#ffd23f;--acc:#ffd23f}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 'Noto Sans KR',system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 'Noto Sans KR',system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
 button,select,input{font:inherit;color:inherit}
 button{cursor:pointer}
 #app{display:grid;grid-template-rows:auto 1fr;height:100%}
@@ -143,6 +144,54 @@ body.pro .tool.pro{display:flex}
 #loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0e1a15;font-size:18px;font-weight:700}
 #loading[hidden]{display:none}
 @media(max-width:900px){main{grid-template-columns:56px 1fr}#panel{position:fixed;right:0;top:auto;bottom:0;left:56px;max-height:42vh;z-index:5;border-top:1px solid var(--line)}.stats{gap:10px}.bar{width:90px}}
+#pToggle{display:none}
+/* phones, upright: a slim header, the list as a sheet you can fold away, no legend over the small map */
+@media(max-width:600px){
+  header{gap:8px;padding:6px 8px}.logo{font-size:16px;gap:6px}.logo canvas{width:24px;height:27px}
+  .seg button{padding:4px 8px;font-size:13px}.stats{gap:8px;margin-left:0;width:100%}.stat b{font-size:14px}.stat small{font-size:10.5px}.bar{width:64px}
+  .stat:nth-child(3),.stat:nth-child(4){display:none}.hbtn{padding:3px 8px;font-size:13px}
+  main{grid-template-columns:50px 1fr}#tools{padding:6px 4px;gap:4px;overflow-y:auto}.tool{width:42px;height:46px;font-size:10px}.tool svg{width:19px;height:19px}
+  #panel{left:50px;max-height:40vh;padding:10px 10px 18px}#panel.fold{max-height:0;padding:0;overflow:hidden}
+  #pToggle{display:block;position:fixed;right:8px;bottom:calc(40vh + 8px);z-index:6;border:2px solid rgba(255,255,255,.7);background:rgba(10,30,22,.92);border-radius:10px;padding:4px 10px;font-size:12px;font-weight:700}
+  body.pfold #pToggle{bottom:10px}
+  #legend{display:none}#zoom{right:8px;bottom:calc(40vh + 46px)}body.pfold #zoom{bottom:48px}#zoom button{width:38px;height:38px}
+  #styleBar{flex-wrap:wrap;justify-content:center;max-width:96%;top:52px}#styleBar button{padding:4px 7px;font-size:12px}#hint{font-size:12.5px;top:8px;padding:6px 10px}
+}
+/* phones on their side: the list stays at the side, everything a little smaller */
+@media(max-height:520px) and (orientation:landscape){
+  header{padding:4px 10px;gap:10px}.logo{font-size:16px}.logo canvas{width:24px;height:27px}.seg button{padding:3px 9px;font-size:13px}
+  .stats{gap:10px}.stat b{font-size:14px}.stat small{font-size:10.5px}.bar{width:70px;height:6px}.stat:nth-child(3),.stat:nth-child(4){display:none}.hbtn{padding:2px 8px;font-size:13px}
+  main{grid-template-columns:50px 1fr 250px}#panel{position:static;max-height:none;padding:8px;font-size:13px}
+  #tools{padding:5px 4px;gap:4px;overflow-y:auto}.tool{width:42px;height:42px;font-size:10px;flex:none}.tool svg{width:18px;height:18px}
+  #legend{display:none}#hint{font-size:12.5px;top:6px;padding:5px 10px}#styleBar{top:44px}#styleBar button{padding:3px 7px;font-size:12px}
+}
+/* touch: on-screen driving controls replace the keyboard help */
+#tc{display:none}
+body.touch #tc{display:block;position:absolute;inset:0;pointer-events:none;z-index:4}
+#tc button{position:absolute;pointer-events:auto;touch-action:none;border:2px solid rgba(255,255,255,.75);background:rgba(10,30,22,.55);color:#fff;font-weight:800;border-radius:16px;font-family:inherit;-webkit-user-select:none;user-select:none}
+#tc button.down{background:rgba(242,194,48,.85);color:#10241a}
+#tc .steer{bottom:calc(16px + env(safe-area-inset-bottom));width:78px;height:78px;font-size:30px;border-radius:50%}
+#tcL{left:calc(14px + env(safe-area-inset-left))}#tcR{left:calc(104px + env(safe-area-inset-left))}
+#tcGas{right:calc(14px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));width:80px;height:118px;font-size:16px}
+#tcBrk{right:calc(104px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));width:80px;height:84px;font-size:16px;background:rgba(90,36,34,.6)!important}
+#tcBrk.down{background:rgba(255,90,70,.9)!important}
+#tcRow{position:absolute;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));display:flex;flex-wrap:wrap;justify-content:center;gap:6px;width:min(360px,calc(100% - 490px));pointer-events:none}
+#drive.ck #tcRow{left:44%;width:min(320px,calc(100% - 520px))}
+#tcRow button{position:static;height:42px;min-width:44px;padding:0 9px;font-size:13px;border-radius:11px}
+#tcRow button.gear{display:none}body.manual #tcRow button.gear{display:block}
+body.touch #keys,body.touch #vbar,body.touch #dbtns{display:none}
+body.touch #speedo{right:auto;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));text-align:center}body.touch #speedo small{display:inline;margin-left:4px}
+body.touch #speedo b{font-size:38px}body.touch #tunnelTag{top:150px}
+body.touch #prompt{bottom:auto;top:108px;max-width:92%;text-align:center}body.touch #drive.ck #prompt{top:108px}
+body.touch #mini{bottom:auto;top:84px;left:14px;width:96px;height:128px}
+body.touch #drive.ck #hudNext{top:84px}
+body.touch #hudNext{min-width:0;font-size:12.5px;padding:6px 9px;max-width:46%}
+body.touch #hudRoute{padding:5px 9px;gap:7px;max-width:50%}body.touch #hudRoute canvas{width:30px;height:35px}body.touch #hudRoute b{font-size:14px}body.touch #hudRoute small{font-size:12px}
+body.touch #region{width:min(300px,80vw);top:60px;max-height:calc(100% - 190px);overflow:auto}
+#tcTip{position:absolute;left:50%;top:40%;transform:translateX(-50%);background:rgba(10,30,22,.9);border:2px solid #fff;border-radius:12px;padding:10px 14px;font-weight:700;text-align:center;pointer-events:none}
+#tcTip[hidden]{display:none}
+@media(max-height:430px){body.touch #mini{display:none}body.touch #tc .steer{width:66px;height:66px}#tcR{left:calc(90px + env(safe-area-inset-left))}#tcGas{height:96px;width:72px}#tcBrk{height:70px;width:72px;right:calc(94px + env(safe-area-inset-right))}#tcRow button{height:38px;font-size:12px;padding:0 7px}body.touch #speedo b{font-size:32px}#tcRow{width:min(340px,calc(100% - 440px))}}
+@media(max-width:600px){#tcRow,#drive.ck #tcRow{top:50%;left:auto;right:8px;transform:translateY(-50%);flex-direction:column;flex-wrap:nowrap;width:auto}#tcRow button{height:38px}body.touch #speedo{bottom:calc(150px + env(safe-area-inset-bottom))}body.touch #hudNext{max-width:44%}}
 </style>
 </head>
 <body>
@@ -180,6 +229,7 @@ body.pro .tool.pro{display:flex}
     <div id="zoom"><button id="zIn">+</button><button id="zOut">−</button><button id="zFit" style="font-size:13px">전체</button></div>
   </div>
   <aside id="panel"></aside>
+  <button id="pToggle">목록 접기</button>
 </main>
 </div>
 <div class="modal" id="modal" hidden><div class="card" id="mcard"></div></div>
@@ -196,6 +246,9 @@ body.pro .tool.pro{display:flex}
   <div id="vbar"></div>
   <div id="flash"></div>
   <div class="hud" id="crash" hidden></div>
+  <div id="tc"><button id="tcL" class="steer" data-k="ArrowLeft">◀</button><button id="tcR" class="steer" data-k="ArrowRight">▶</button><button id="tcBrk" data-k="ArrowDown">브레이크</button><button id="tcGas" data-k="ArrowUp">가속</button>
+    <div id="tcRow"><button data-tap="e">E 진출</button><button data-tap="v">시점</button><button data-tap="c">차</button><button data-tap="g" id="tcGear">자동</button><button class="gear" data-tap="z">−</button><button class="gear" data-tap="x">+</button><button data-tap="m" id="tcSnd">소리</button><button data-tap="Escape">설계로</button></div>
+    <div id="tcTip" hidden>휴대폰을 가로로 돌리면 더 넓게 보여요</div></div>
   <div id="dbtns" style="pointer-events:auto"><button id="dView">시점 바꾸기</button><button id="dBack">설계로 돌아가기</button></div>
   <div id="loading">길을 까는 중…</div>
 </div>
@@ -2053,9 +2106,21 @@ function pickRoute(sx, sy, maxPx = 12) {
 }
 function evPos(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 let spaceDown = false;
+// touch: two fingers pan and pinch-zoom the map at any time; a second finger cancels what the first one started.
+// In pro mode a finger tap places its point when lifted, so the first finger of a pinch places nothing.
+const touchPts = new Map(); let pinch = null, tapPro = null;
+function cancelGesture() { const hadStroke = !!UI.stroke; UI.stroke = null; UI.cut = null; UI.pan = null; if (hadStroke) { UI.preview = null; if (UI.tool === 'extend') UI.ext = null; } tapPro = null; UI.dirty = true; }
 cv.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch') {
+    touchPts.set(e.pointerId, evPos(e)); cv.setPointerCapture(e.pointerId);
+    if (touchPts.size >= 2) { cancelGesture(); const [a, b] = [...touchPts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; return; }
+    if (UI.mode === 'pro' && (UI.tool === 'draw' || UI.tool === 'extend' && UI.ext)) { tapPro = { p: evPos(e), id: e.pointerId }; return; }
+  }
+  proDown(e);
+});
+function proDown(e) {
   const [sx, sy] = evPos(e);
-  cv.setPointerCapture(e.pointerId);
+  try { cv.setPointerCapture(e.pointerId); } catch (er) { }
   if (e.button === 1 || e.button === 2 || spaceDown) { UI.pan = [sx, sy, UI.ox, UI.oy]; return; }
   const c = toC(sx, sy);
   if (UI.tool === 'extend') {
@@ -2104,8 +2169,11 @@ cv.addEventListener('pointerdown', e => {
     }
   }
   UI.dirty = true;
-});
+}
 cv.addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch' && touchPts.has(e.pointerId)) { touchPts.set(e.pointerId, evPos(e));
+    if (pinch && touchPts.size >= 2) { const [a, b] = [...touchPts.values()], dd = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; UI.ox += m[0] - pinch.m[0]; UI.oy += m[1] - pinch.m[1]; if (pinch.d > 10 && dd > 10) zoomAt(dd / pinch.d, m[0], m[1]); pinch.d = dd; pinch.m = m; UI.dirty = true; return; }
+    if (pinch) return; }
   const [sx, sy] = evPos(e);
   UI.cursor = toC(sx, sy);
   if (UI.pan) { UI.ox = UI.pan[2] + sx - UI.pan[0]; UI.oy = UI.pan[3] + sy - UI.pan[1]; UI.dirty = true; return; }
@@ -2114,7 +2182,11 @@ cv.addEventListener('pointermove', e => {
   if (UI.proPts && UI.proPts.length) schedulePreview(UI.proPts.concat([UI.cursor]));
   UI.dirty = true;
 });
+function touchEnd(e) { touchPts.delete(e.pointerId); if (pinch) { if (touchPts.size < 2) pinch = touchPts.size ? pinch : null; if (!touchPts.size) pinch = null; return true; } return false; }
+cv.addEventListener('pointercancel', e => { if (e.pointerType === 'touch') { touchEnd(e); cancelGesture(); } });
 cv.addEventListener('pointerup', e => {
+  if (e.pointerType === 'touch') { const wasPinch = touchEnd(e) || !!pinch; if (wasPinch) return;
+    if (tapPro && tapPro.id === e.pointerId) { const t0 = tapPro.p, p = evPos(e); tapPro = null; if (Math.hypot(p[0] - t0[0], p[1] - t0[1]) < 14) proDown(e); return; } }
   if (UI.pan) { UI.pan = null; return; }
   if (UI.cut && !UI.cut.show) { openCut(); return; }
   if (UI.stroke) { const s = UI.stroke; UI.stroke = null; let L = 0; for (let i = 1; i < s.length; i++) L += Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]); if (L < 4) { UI.preview = null; UI.ext = null; UI.dirty = true; return; } clearTimeout(prevTimer); if (UI.ext) openExtend(s); else openBuild(s); }
@@ -2141,6 +2213,7 @@ addEventListener('keyup', e => { if (e.code === 'Space') spaceDown = false; });
 $('zIn').onclick = () => { const r = cv.getBoundingClientRect(); zoomAt(1.35, r.width / 2, r.height / 2); };
 $('zOut').onclick = () => { const r = cv.getBoundingClientRect(); zoomAt(1 / 1.35, r.width / 2, r.height / 2); };
 $('zFit').onclick = fit;
+$('pToggle').onclick = () => { const f = $('panel').classList.toggle('fold'); document.body.classList.toggle('pfold', f); $('pToggle').textContent = f ? '목록 펴기' : '목록 접기'; };
 document.querySelectorAll('.tool[data-t]').forEach(b => b.onclick = () => setTool(b.dataset.t));
 function setTool(t) { UI.tool = t; UI.proPts = null; UI.stroke = null; UI.preview = null; UI.ext = null; UI.cut = null; UI.dirty = true; document.querySelectorAll('.tool[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t)); cv.style.cursor = t === 'select' ? 'pointer' : 'crosshair'; renderStyleBar(); updateStats(); UI.dirty = true; }
 $('modeSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; UI.mode = b.dataset.m; document.body.classList.toggle('pro', UI.mode === 'pro'); $('modeSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); if (UI.mode === 'easy' && (UI.tool === 'ic' || UI.tool === 'rest')) setTool('draw'); else setTool(UI.tool); renderPanel(); save(); };
@@ -2223,6 +2296,9 @@ function initDesign(data) {
 
 // ===== DRIVE MODE (3D) =====
 const DRV = { dirty: true, on: false, R: null, lanes: 2, d: 1, s: 0, v: 0, lane: 0, lat: 0, latT: 0, t: 0, warp: 1, cam: 0, keys: {}, plan: null, mode: 'drive', stats: null, signs: [], R3: new Map() };
+// phones and tablets: on-screen controls, a lighter render (fewer pixels, shorter view distance)
+const TOUCH = typeof matchMedia === 'function' && (matchMedia('(pointer: coarse)').matches || (typeof window !== 'undefined' && 'ontouchstart' in window && matchMedia('(hover: none)').matches));
+if (TOUCH && document.body && document.body.classList) document.body.classList.add('touch');
 let G = null; // three objects
 const SUB = 5;
 const catm = (a, b, c, d, t) => { const t2 = t * t, t3 = t2 * t; return 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3); };
@@ -2794,7 +2870,7 @@ function initThree() {
   if (G && G.renderer) return;
   const canvas = $('gl');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(1.75, devicePixelRatio || 1));
+  renderer.setPixelRatio(Math.min(TOUCH ? 1.25 : 1.75, devicePixelRatio || 1));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, 1, 0.4, 40000);
   scene.fog = new THREE.Fog(0xcfe0ea, 1500, 16000);
@@ -5584,6 +5660,7 @@ function updateTraffic(R, cx) {
 // ---------- drive control ----------
 function startDrive(r, d, sStart, lane) {
   $('drive').hidden = false; $('loading').hidden = false;
+  if (TOUCH && innerHeight > innerWidth) { const tp = $('tcTip'); tp.hidden = false; clearTimeout(DRV.tipT); DRV.tipT = setTimeout(() => { tp.hidden = true; }, 5000); }
   setTimeout(async () => {
     try { await document.fonts.load("900 40px 'Noto Sans KR'"); await document.fonts.load("700 40px 'Noto Sans KR'"); } catch (e) { }
     initThree(); sizeGL();
@@ -5631,6 +5708,14 @@ addEventListener('keydown', e => {
   if (e.key.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', e => { DRV.keys[e.key] = false; if (e.key === ' ' && !$('drive').hidden) e.preventDefault(); });
+// on-screen controls: held buttons press the same keys as the keyboard; the small row taps a key once
+function tcWake() { if (!SND.ctx && SND.on) sndInit(); else if (SND.ctx && SND.on && SND.ctx.state !== 'running') SND.ctx.resume(); }
+if ($('tc') && $('tc').querySelectorAll) {
+  $('tc').querySelectorAll('button[data-k]').forEach(b => { const k = b.dataset.k, up = e => { DRV.keys[k] = false; b.classList.remove('down'); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (er) { } DRV.keys[k] = true; b.classList.add('down'); tcWake(); });
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up); b.addEventListener('contextmenu', e => e.preventDefault()); });
+  $('tc').querySelectorAll('button[data-tap]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); tcWake(); const key = b.dataset.tap; dispatchEvent(new KeyboardEvent('keydown', { key })); dispatchEvent(new KeyboardEvent('keyup', { key })); }));
+}
 // player vs traffic: rectangles in road space (so you can squeeze through gaps), bump, slow down, shake
 function crashFx(imp, now, what) {
   if (imp <= 1.2 || now - (DRV.lastCrash || 0) < 700) return;
@@ -6098,13 +6183,14 @@ function driveFrame(now) {
   { const ckv = DRV.cam === 1; if (DRV.ckCls !== ckv) { DRV.ckCls = ckv; const dv = $('drive'); if (dv && dv.classList) dv.classList.toggle('ck', ckv); } }
   if (DRV.cam === 1 && G.ck) cockpitRender(o, yaw, dd0, inT, now);
   headlights(inT);
-  cullWorld(cam, 1);
+  cullWorld(cam, TOUCH ? 0.75 : 1);
   G.renderer.render(G.scene, cam);
   if (DRV.cam === 1 && G.ck) cockpitOverlay();
   requestAnimationFrame(driveFrame);
 }
 function hud(o) {
   const R = DRV.R, r = R.r;
+  if (TOUCH) { const man = DRV.gmode === 'manual'; $('tcGear').textContent = man ? '수동 ' + (DRV.gear || 1) + '단' : '자동'; $('tcSnd').textContent = SND.on ? '소리 끄기' : '소리 켜기'; document.body.classList.toggle('manual', man); }
   $('spd').textContent = Math.round(DRV.v * 3.6);
   $('warp').textContent = DRV.warp > 1 ? '· 3배 빠르게' : '';
   const ne = DRV.trk ? [] : nextEvents(R).slice(0, 3);
