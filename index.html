@@ -130,6 +130,7 @@ body.pro .tool.pro{display:flex}
 .whTrack::after{content:'';position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.4)}.whTrack i{position:absolute;top:0;bottom:0;width:6px;margin-left:-3px;background:#f2c230;left:50%}
 .whOpts{display:flex;flex-direction:column;gap:4px;margin:8px 0}.whOpts select{font-family:inherit}
 .whFfb{border-top:1px solid rgba(255,255,255,.2);padding-top:8px;margin-top:6px}.whFfb input[type=range]{vertical-align:middle}
+.whCenRow{margin:4px 0 6px}.whCenRow button{padding:4px 10px}.whNote{color:#9fb3a8;font-size:12px}
 .whRaw{font-size:11px;color:#9fc4b0;white-space:pre-wrap;margin:8px 0 0;background:rgba(0,0,0,.3);padding:6px;border-radius:6px}
 #tunnelTag{left:50%;top:68px;transform:translateX(-50%);background:rgba(0,0,0,.6);border-radius:10px;padding:6px 14px;font-weight:700}
 #vbar{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:flex;gap:6px;pointer-events:auto;z-index:3}
@@ -271,6 +272,7 @@ body.touch #region{width:min(300px,80vw);top:60px;max-height:calc(100% - 190px);
     <div class="whStep"><span id="whStep"></span> <button id="whGo">맞추기 시작</button> <button id="whSkip" hidden>이 버튼 건너뛰기</button></div>
     <div class="whMeters">
       <div><span>핸들</span><div class="whTrack"><i id="whSteerBar"></i></div><em id="whSteerTxt">0°</em></div>
+      <div class="whCenRow"><button id="whCen">지금 핸들 위치를 가운데(0°)로</button> <span class="whNote">핸들을 똑바로 놓고 누르세요</span></div>
       <div><span>가속</span><div class="whBar"><i id="whGasBar" style="background:#3ccf6e"></i></div></div>      <div><span>브레이크</span><div class="whBar"><i id="whBrkBar" style="background:#ff5a46"></i></div></div>
     </div>
     <div class="whOpts">
@@ -6606,6 +6608,7 @@ if ($('whl')) {
   $('whFree').onchange = e => setFree(e.target.checked);
   $('whFfb').onclick = () => ffbConnect(true);
   $('whTest').onclick = () => { WH.testT = performance.now(); };
+  $('whCen').onclick = () => { const gp = whPick(); if (!gp) { WH.ffbMsg = WH.ffbMsg || ''; return; } const si = WH.cfg.steer !== undefined ? WH.cfg.steer : 0; WH.cfg.steer = si; WH.cfg.steerC = gp.axes[si] || 0; if (!WH.cfg.steerS) WH.cfg.steerS = 1; WH.pdeg = 0; whSave(); $('whCen').textContent = '가운데를 맞췄어요 ✓'; setTimeout(() => { $('whCen').textContent = '지금 핸들 위치를 가운데(0°)로'; }, 1500); }; // the wheel's own centre and the saved one can drift apart (another program, a range change)
   $('dWheel').onclick = () => whOpen(true); if ($('tWheel')) $('tWheel').onclick = () => whOpen(true);
 }
 addEventListener('keydown', e => { // H opens the wheel setup (driving or design screen); Esc closes it without leaving the drive
