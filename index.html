@@ -119,6 +119,18 @@ body.pro .tool.pro{display:flex}
 #drive.ck #prompt{left:auto;right:14px;bottom:14px;transform:none;max-width:min(46%,560px);font-size:15px;padding:7px 13px;background:rgba(16,74,48,.88);text-align:right} /* first-person: E offers and notices sit low on the dashboard, off the windscreen */
 #drive.ck #region{right:auto;left:calc(50% - 150px);top:150px}
 #drive.ck #hudNext{right:auto;left:14px;top:84px;min-width:0;width:230px;font-size:13px;padding:6px 10px;background:rgba(10,30,22,.62)}
+#whud{left:14px;bottom:70px;font-size:12px;background:rgba(10,30,22,.75);padding:4px 9px;border-radius:8px}#whud[hidden],#whl[hidden]{display:none}
+#whl{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:20;pointer-events:auto}
+.whBox{background:#10261b;border:2px solid #f2c230;border-radius:14px;padding:14px 16px;width:min(560px,94vw);max-height:92vh;overflow:auto;font-size:14px;line-height:1.5}
+.whHd{display:flex;justify-content:space-between;align-items:center;font-size:17px}
+#whl button{border:2px solid rgba(255,255,255,.7);background:#1f4a35;color:#fff;border-radius:9px;padding:4px 10px;font-weight:700;font-family:inherit;cursor:pointer}
+.whDev{color:#cfe8da;margin:6px 0}.whStep{background:rgba(242,194,48,.14);border-radius:9px;padding:8px 10px;margin:6px 0}.whStep b{color:#f2c230}
+.whMeters>div{display:flex;align-items:center;gap:8px;margin:5px 0}.whMeters span{width:62px}.whMeters em{font-style:normal;width:52px;text-align:right}
+.whBar,.whTrack{flex:1;height:12px;background:rgba(255,255,255,.12);border-radius:6px;position:relative;overflow:hidden}.whBar i{display:block;height:100%;width:0}
+.whTrack::after{content:'';position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.4)}.whTrack i{position:absolute;top:0;bottom:0;width:6px;margin-left:-3px;background:#f2c230;left:50%}
+.whOpts{display:flex;flex-direction:column;gap:4px;margin:8px 0}.whOpts select{font-family:inherit}
+.whFfb{border-top:1px solid rgba(255,255,255,.2);padding-top:8px;margin-top:6px}.whFfb input[type=range]{vertical-align:middle}
+.whRaw{font-size:11px;color:#9fc4b0;white-space:pre-wrap;margin:8px 0 0;background:rgba(0,0,0,.3);padding:6px;border-radius:6px}
 #tunnelTag{left:50%;top:68px;transform:translateX(-50%);background:rgba(0,0,0,.6);border-radius:10px;padding:6px 14px;font-weight:700}
 #vbar{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:flex;gap:6px;pointer-events:auto;z-index:3}
 #vbar button{border:2px solid rgba(255,255,255,.6);background:rgba(10,30,22,.75);color:#fff;border-radius:10px;padding:5px 10px;font-weight:700;font-size:13px;line-height:1.2;cursor:pointer;font-family:inherit}
@@ -242,14 +254,34 @@ body.touch #region{width:min(300px,80vw);top:60px;max-height:calc(100% - 190px);
   <canvas class="hud" id="mini" width="300" height="400"></canvas>
   <div class="hud" id="speedo"><b id="spd">0</b><small>km/h <span id="warp"></span></small><small id="clk" style="opacity:.85"></small></div>
   <div class="hud" id="prompt" hidden></div>
-  <div class="hud" id="keys"><kbd>↑</kbd> 가속 <kbd>↓</kbd> 브레이크 <kbd>Space</kbd> 급제동 <kbd>←</kbd><kbd>→</kbd> 핸들(A·D)<br><kbd>E</kbd> 진출·휴게소 <kbd>V</kbd> 시점(운전석·본넷·뒤·하늘) <kbd>C</kbd> 차 바꾸기 <kbd>G</kbd> 자동/수동 <kbd>Z</kbd><kbd>X</kbd> 기어 <kbd>M</kbd> 소리 <kbd>T</kbd> 빠르게 <kbd>N</kbd> 시간 +3시간 <kbd>Esc</kbd> 설계로</div>
+  <div class="hud" id="whud" hidden></div>
+  <div id="whl" hidden><div class="whBox">
+    <div class="whHd"><b>레이싱 핸들 설정</b><button id="whClose">닫기 (H)</button></div>
+    <p id="whDev" class="whDev"></p>
+    <div class="whStep"><span id="whStep"></span> <button id="whGo">맞추기 시작</button> <button id="whSkip" hidden>이 버튼 건너뛰기</button></div>
+    <div class="whMeters">
+      <div><span>핸들</span><div class="whTrack"><i id="whSteerBar"></i></div><em id="whSteerTxt">0°</em></div>
+      <div><span>가속</span><div class="whBar"><i id="whGasBar" style="background:#3ccf6e"></i></div></div>
+      <div><span>브레이크</span><div class="whBar"><i id="whBrkBar" style="background:#ff5a46"></i></div></div>
+    </div>
+    <div class="whOpts">
+      <label><input type="checkbox" id="whOn"> 핸들 쓰기</label>
+      <label>끝까지 꺾이는 핸들 각도 <select id="whLock"><option value="90">90° (예민)</option><option value="180">180° (보통)</option><option value="270">270°</option><option value="450">450° (실제 차)</option></select></label>
+      <label>핸들 회전 범위 (G HUB 설정과 같게) <select id="whRange"><option value="540">540°</option><option value="900">900°</option><option value="1080">1080°</option></select></label>
+      <label><input type="checkbox" id="whShow"> 주행 중 입력값 보기</label>
+    </div>
+    <div class="whFfb"><b>포스 피드백 (실험)</b> <button id="whFfb">핸들 연결하기</button> <span id="whFfbTxt"></span><br>
+      <label>힘 세기 <input type="range" id="whK" min="0" max="100"></label> <button id="whTest">오른쪽으로 당기기 시험</button> <label><input type="checkbox" id="whInv"> 힘 방향 반대로</label></div>
+    <pre id="whRaw" class="whRaw"></pre>
+  </div></div>
+  <div class="hud" id="keys"><kbd>↑</kbd> 가속 <kbd>↓</kbd> 브레이크 <kbd>Space</kbd> 급제동 <kbd>←</kbd><kbd>→</kbd> 핸들(A·D)<br><kbd>E</kbd> 진출·휴게소 <kbd>V</kbd> 시점(운전석·본넷·뒤·하늘) <kbd>C</kbd> 차 바꾸기 <kbd>G</kbd> 자동/수동 <kbd>Z</kbd><kbd>X</kbd> 기어 <kbd>M</kbd> 소리 <kbd>T</kbd> 빠르게 <kbd>N</kbd> 시간 +3시간 <kbd>H</kbd> 레이싱 핸들 <kbd>Esc</kbd> 설계로</div>
   <div id="vbar"></div>
   <div id="flash"></div>
   <div class="hud" id="crash" hidden></div>
   <div id="tc"><button id="tcL" class="steer" data-k="ArrowLeft">◀</button><button id="tcR" class="steer" data-k="ArrowRight">▶</button><button id="tcBrk" data-k="ArrowDown">브레이크</button><button id="tcGas" data-k="ArrowUp">가속</button>
     <div id="tcRow"><button data-tap="e">E 진출</button><button data-tap="v">시점</button><button data-tap="c">차</button><button data-tap="g" id="tcGear">자동</button><button class="gear" data-tap="z">−</button><button class="gear" data-tap="x">+</button><button data-tap="m" id="tcSnd">소리</button><button data-tap="Escape">설계로</button></div>
     <div id="tcTip" hidden>휴대폰을 가로로 돌리면 더 넓게 보여요</div></div>
-  <div id="dbtns" style="pointer-events:auto"><button id="dView">시점 바꾸기</button><button id="dBack">설계로 돌아가기</button></div>
+  <div id="dbtns" style="pointer-events:auto"><button id="dView">시점 바꾸기</button><button id="dWheel">핸들 설정 (H)</button><button id="dBack">설계로 돌아가기</button></div>
   <div id="loading">길을 까는 중…</div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -2296,6 +2328,7 @@ function initDesign(data) {
 
 // ===== DRIVE MODE (3D) =====
 const DRV = { dirty: true, on: false, R: null, lanes: 2, d: 1, s: 0, v: 0, lane: 0, lat: 0, latT: 0, t: 0, warp: 1, cam: 0, keys: {}, plan: null, mode: 'drive', stats: null, signs: [], R3: new Map() };
+const WH = { btn: [] }; // racing wheel state (see RACING WHEEL)
 // phones and tablets: on-screen controls, a lighter render (fewer pixels, shorter view distance)
 const TOUCH = typeof matchMedia === 'function' && (matchMedia('(pointer: coarse)').matches || (typeof window !== 'undefined' && 'ontouchstart' in window && matchMedia('(hover: none)').matches));
 if (TOUCH && document.body && document.body.classList) document.body.classList.add('touch');
@@ -4640,7 +4673,8 @@ function trackStep(dt, now, P, k) {
   const T = DRV.trk, v = DRV.v;
   DRV.offer = null;
   let want = 0; if (k.ArrowLeft || k.a || k.A || k['ㅁ']) want -= 1; if (k.ArrowRight || k.d || k.D || k['ㅇ']) want += 1;
-  const rate = want === 0 || want * DRV.steer < 0 ? 5 : 2.6; DRV.steer = clamp(DRV.steer + clamp(want - DRV.steer, -rate * dt, rate * dt), -1, 1);
+  if (want === 0 && DRV.ax && DRV.ax.hasSteer) { DRV.steer += (DRV.ax.steer - DRV.steer) * Math.min(1, dt * 30); if (Math.abs(DRV.ax.steer) > 0.04) want = Math.sign(DRV.ax.steer); } else {
+  const rate = want === 0 || want * DRV.steer < 0 ? 5 : 2.6; DRV.steer = clamp(DRV.steer + clamp(want - DRV.steer, -rate * dt, rate * dt), -1, 1); }
   const wmax = Math.min(0.85, P.grip / Math.max(v, 3)) * Math.min(1, v / 2.5);
   const [kk] = idxAt(T, DRV.ts), k2 = Math.min(T.M - 1, kk + 1), dS = (T.S[k2] - T.S[kk]) || 1;
   const kap = (-(T.FX[k2] - T.FX[kk]) * T.FZ[kk] + (T.FZ[k2] - T.FZ[kk]) * T.FX[kk]) / dS;
@@ -5668,6 +5702,7 @@ function startDrive(r, d, sStart, lane) {
     enterRoute(r, d, sStart, lane);
     DRV.stats = { dist: 0, time: 0, tunnels: new Set(), bridges: new Set() }; hpReset(r);
     $('loading').hidden = true;
+    if (WH.ffb) ffbQueue([[0xf5, 0, 0, 0, 0, 0, 0]]); // the game makes the wheel's centring itself
     if (!DRV.on) { DRV.on = true; DRV.last = performance.now(); requestAnimationFrame(driveFrame); }
   }, 30);
 }
@@ -5682,7 +5717,7 @@ function enterRoute(r, d, sStart, lane) {
   shieldCanvas($('hudShield'), r.num, r.cls === 'nat'); $('hudName').textContent = (r.cls === 'nat' ? '국도 ' + r.num + '호선 ' : r.num + '번 ') + r.name; $('hudDir').textContent = (d > 0 ? r.endName : r.startName) + ' 방향';
   G.miniKey = null;
 }
-function stopDrive() { if (SND.ctx) SND.ctx.suspend(); DRV.on = false; $('drive').hidden = true; hideOverlay(); UI.dirty = true; }
+function stopDrive() { ffbOff(); whOpen(false); if (SND.ctx) SND.ctx.suspend(); DRV.on = false; $('drive').hidden = true; hideOverlay(); UI.dirty = true; }
 $('dBack').onclick = stopDrive;
 const CAM_NAMES = ['뒤에서 보기', '운전석 (사이드미러)', '본넷 위', '하늘에서'];
 function skipTime() { TOD.h = (TOD.h + 3) % 24; TOD.last = -1; applyTOD(); const h = Math.floor(TOD.h); toast('시간: ' + (h < 12 ? '오전 ' : '오후 ') + ((h + 11) % 12 + 1) + '시'); }
@@ -5892,6 +5927,7 @@ function sndInit() {
   for (const o of [e1, e2, e3, lfo, nz, rz, hz, wo, az, pz, fo, fo2, so, wo2, vib, bo]) o.start();
 }
 function sndThump(strength, bright) { // expansion joint (two quick knocks, front then rear axle) or a crash
+  WH.bump = Math.max(WH.bump || 0, strength * (bright ? 1 : 0.45)); // the wheel feels it too (force feedback)
   const c = SND.ctx; if (!c || !SND.on) return; const t = c.currentTime;
   for (const [dt, k] of bright ? [[0, 1]] : [[0, 1], [0.09, 0.8]]) {
     const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(bright ? 90 : 62, t + dt); o.frequency.exponentialRampToValueAtTime(34, t + dt + 0.12);
@@ -5948,7 +5984,7 @@ function sndStep(dt, st, inT, thr, brk) {
   const c = SND.ctx; if (!c || c.state !== 'running') return;
   const t = c.currentTime, E = ENG[DRV.vt] || ENG.sedan, kmh = DRV.v * 3.6, stopped = DRV.mode !== 'drive';
   // gear and rpm come from engStep (automatic or the player's manual gear)
-  const f = SND.rpm / 60 * E.cyl * E.tone, load = thr ? 1 : brk ? 0.15 : 0.35, rr = SND.rpm / E.hi;
+  const f = SND.rpm / 60 * E.cyl * E.tone, load = thr ? 0.4 + 0.6 * clamp(DRV.thrA === undefined ? 1 : DRV.thrA, 0, 1) : brk ? 0.15 : 0.35, rr = SND.rpm / E.hi;
   SND.e1.frequency.setTargetAtTime(f, t, 0.03); SND.e2.frequency.setTargetAtTime(f * 0.5, t, 0.03); SND.e3.frequency.setTargetAtTime(f * (E.v8 ? 0.25 : E.diesel ? 0.25 : 1.5), t, 0.03);
   SND.eg3.gain.setTargetAtTime(E.v8 ? 0.6 : 0.4, t, 0.1);
   SND.ef.frequency.setTargetAtTime(Math.min(E.v8 ? 1100 : 1700, 140 + f * (E.diesel ? 2.2 : 2.6) + load * (E.v8 ? 380 : E.diesel ? 380 : 650)), t, 0.06);
@@ -6050,13 +6086,19 @@ function headlights(inT) {
 function driveFrame(now) {
   if (!DRV.on) return;
   const dtR = clamp((now - DRV.last) / 1000, 0, 0.05); DRV.last = now;
+  whStep(dtR, now); if (WH.open) { requestAnimationFrame(driveFrame); return; } // wheel setup screen: the drive waits
   const R = DRV.R, r = R.r, dt = dtR * DRV.warp, k = DRV.keys;
+  DRV.thrOn = DRV.brkOn = false;
   if (DRV.mode === 'drive') {
     DRV.t += dt;
     const P = VEH_T[DRV.vt], vmx = P.vmax / 3.6;
     let acc = -0.5 - DRV.v * 0.004;
-    if (k.ArrowUp || k.w || k.W) acc = P.acc * (1 - DRV.v / vmx) + 0.25; if (k.ArrowDown || k.s || k.S) acc = -P.brake * (DRV.v > 8 ? 1 : 0.7 + DRV.v / 27); if (k[' ']) acc = -P.brake * 1.45; // Space: emergency stop
-    if (DRV.gmode === 'manual') acc = manualAcc(acc, !!(k.ArrowUp || k.w || k.W), !!(k.ArrowDown || k.s || k.S || k[' ']));
+    const kT = !!(k.ArrowUp || k.w || k.W), kB = !!(k.ArrowDown || k.s || k.S), ax = DRV.ax, pG = ax && ax.gas !== null ? ax.gas : 0, pB = ax && ax.brake !== null ? ax.brake : 0;
+    if (kT) acc = P.acc * (1 - DRV.v / vmx) + 0.25; else if (pG > 0) acc = (P.acc * (1 - DRV.v / vmx) + 0.25) * pG + acc * (1 - pG); // a pedal pushes as far as it is pressed
+    if (kB) acc = -P.brake * (DRV.v > 8 ? 1 : 0.7 + DRV.v / 27); else if (pB > 0) acc = acc * (1 - pB) - P.brake * 1.4 * Math.pow(pB, 1.25) * (DRV.v > 8 ? 1 : 0.7 + DRV.v / 27);
+    if (k[' ']) acc = -P.brake * 1.45; // Space: emergency stop
+    DRV.thrOn = kT || pG > 0.05; DRV.thrA = kT ? 1 : pG; DRV.brkOn = kB || !!k[' '] || pB > 0.05;
+    if (DRV.gmode === 'manual') acc = manualAcc(acc, DRV.thrOn, DRV.brkOn);
     DRV.v = clamp(DRV.v + acc * dt, 0, vmx);
     if (DRV.trk) trackStep(dt, now, P, k); else {
     if (DRV.exiting) DRV.v = Math.min(DRV.v, 90 / 3.6);
@@ -6064,7 +6106,8 @@ function driveFrame(now) {
     else {
       // keyboard steering: wheel winds toward the key, back to centre when released
       let want = 0; if (k.ArrowLeft || k.a || k.A || k['ㅁ']) want -= 1; if (k.ArrowRight || k.d || k.D || k['ㅇ']) want += 1;
-      const rate = want === 0 || want * DRV.steer < 0 ? 5 : 2.6; DRV.steer = clamp(DRV.steer + clamp(want - DRV.steer, -rate * dt, rate * dt), -1, 1);
+      if (want === 0 && DRV.ax && DRV.ax.hasSteer) DRV.steer += (DRV.ax.steer - DRV.steer) * Math.min(1, dt * 30); else { // a wheel: the car's wheels follow it
+      const rate = want === 0 || want * DRV.steer < 0 ? 5 : 2.6; DRV.steer = clamp(DRV.steer + clamp(want - DRV.steer, -rate * dt, rate * dt), -1, 1); }
       const v = DRV.v, wmax = Math.min(0.85, P.grip / Math.max(v, 3)) * Math.min(1, v / 2.5);
       // the road bends under you: curvature toward the driver's right
       const [kk] = idxAt(R, DRV.s), k2 = Math.min(R.M - 1, kk + 1), dS = (R.S[k2] - R.S[kk]) || 1;
@@ -6136,8 +6179,8 @@ function driveFrame(now) {
   const st = TK ? 0 : R.ST[o.k];
   const inT = st === 1;
   if (inT !== DRV.inT) { DRV.inT = inT; vTunnel(inT); }
-  engStep(dtR, !!(k.ArrowUp || k.w || k.W) && DRV.mode === 'drive');
-  sndStep(dtR, st, inT, !!(k.ArrowUp || k.w || k.W), !!(k.ArrowDown || k.s || k.S || k[' ']));
+  engStep(dtR, !!DRV.thrOn && DRV.mode === 'drive');
+  sndStep(dtR, st, inT, !!DRV.thrOn, !!DRV.brkOn);
   if (G.alarmM && inT) { const ph = Math.floor(now / 220) % 2; G.alarmM[0].color.setHex(ph ? 0xff2a1a : 0x2a0604); G.alarmM[1].color.setHex(ph ? 0x0a1640 : 0x3a7bff); }
   if (G.landmarks && now - (DRV.lmT || 0) > 1000) { DRV.lmT = now; DRV.lmSeen = DRV.lmSeen || {}; // a word when a landmark comes into view
     for (const l of G.landmarks) { const d = Math.hypot(l.x - o.x, l.z - o.z); if (d < 2200 && !(now - (DRV.lmSeen[l.name] || -1e9) < 300000)) { DRV.lmSeen[l.name] = now; const c = l.name.charCodeAt(l.name.length - 1), jong = c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28; toast(`${l.name}${jong ? '이' : '가'} 보여요 · ${(d / 1000).toFixed(1)}km`); break; } } }
@@ -6313,7 +6356,7 @@ function drawCluster(kmh) { // driver display: speed and drive mode, the speed l
   const bg = x.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#15181c'); bg.addColorStop(1, '#050607'); x.fillStyle = bg; x.fillRect(0, 0, w, h);
   x.textAlign = 'center'; x.textBaseline = 'middle';
   // left: drive mode and speed
-  const man = DRV.gmode === 'manual', park = DRV.mode !== 'drive' || kmh < 0.5 && !DRV.keys.ArrowUp, gearL = park ? 'P' : man ? 'M' : 'D';
+  const man = DRV.gmode === 'manual', park = DRV.mode !== 'drive' || kmh < 0.5 && !DRV.thrOn, gearL = park ? 'P' : man ? 'M' : 'D';
   x.font = '700 30px sans-serif'; ['P', 'R', 'N', man ? 'M' : 'D'].forEach((g, i) => { x.fillStyle = g === gearL ? '#ffffff' : '#4a5058'; x.fillText(g, 60 + i * 38, 46); });
   if (!park) { x.fillStyle = man ? '#ffd23f' : '#9aa3ad'; x.font = (man ? '800 34px' : '600 24px') + ' sans-serif'; x.fillText(String((SND.gear || 0) + 1), 226, 46); }
   { const red = SND.red || 6000, fr = clamp((SND.rpm || 0) / red, 0, 1); x.fillStyle = '#23272c'; x.fillRect(40, 250, 300, 10); x.fillStyle = fr > 0.9 ? '#ff4a3a' : fr > 0.75 ? '#ffb43a' : '#36c46b'; x.fillRect(40, 250, 300 * fr, 10); x.fillStyle = '#5a1f1f'; x.fillRect(40 + 300 * 0.92, 250, 300 * 0.08, 3);
@@ -6381,6 +6424,148 @@ function cockpitOverlay() {
   const K = G.ck, cam = G.camera; K.cam.fov = cam.fov; K.cam.aspect = cam.aspect; K.cam.updateProjectionMatrix();
   const r = G.renderer; r.autoClear = false; r.clearDepth(); r.render(K.scene, K.cam); r.autoClear = true;
 }
+
+// ===== RACING WHEEL (Gamepad API) + FORCE FEEDBACK (WebHID, experimental) =====
+// The wheel shows up as a gamepad. Which axis is the wheel and which are the pedals differs by model and OS,
+// so a short setup (turn, press each pedal, pull each paddle) records them; it is kept in localStorage.
+// Force feedback talks to a Logitech wheel (G29/G27/G25/DFGT family) with its classic 7-byte commands.
+WH.cfg = (() => { try { return JSON.parse(localStorage.getItem('hannuri-wheel') || 'null'); } catch (e) { return null; } })() || {};
+WH.cfg.lock = WH.cfg.lock || 180; WH.cfg.range = WH.cfg.range || 900; WH.cfg.ffbK = WH.cfg.ffbK === undefined ? 0.55 : WH.cfg.ffbK; if (WH.cfg.on === undefined) WH.cfg.on = true;
+function whSave() { try { localStorage.setItem('hannuri-wheel', JSON.stringify(WH.cfg)); } catch (e) { } }
+function whPads() { try { return Array.from((navigator.getGamepads && navigator.getGamepads()) || []).filter(Boolean); } catch (e) { WH.blocked = true; return []; } }
+function whPick() { // the wheel: the saved one by name, else anything that looks like a wheel, else the first pad
+  const ps = whPads(); if (!ps.length) return null;
+  return ps.find(p => WH.cfg.id && p.id === WH.cfg.id) || ps.find(p => /wheel|g29|g27|g25|g92|046d|racing|driving force|logitech/i.test(p.id)) || ps[0];
+}
+function whNorm(v, rest, full) { const d = full - rest; return Math.abs(d) < 0.05 ? 0 : clamp((v - rest) / d, 0, 1); }
+function whRead(gp) { // -> {steer: -1..1 in game units, deg: wheel angle, gas: 0..1|null, brake: 0..1|null}
+  const c = WH.cfg, ax = gp.axes, si = c.steer !== undefined ? c.steer : 0;
+  let w = (ax[si] || 0) - (c.steerC || 0); if (c.steerS === -1) w = -w; if (Math.abs(w) < 0.004) w = 0;
+  const deg = w * c.range / 2, steer = clamp(deg / c.lock, -1, 1);
+  const pd = (a, r, f) => a === undefined || ax[a] === undefined ? null : (n => n < 0.04 ? 0 : (n - 0.04) / 0.96)(whNorm(ax[a], r, f));
+  return { hasSteer: c.steer !== undefined || /wheel|g29|g27|g25|g92|racing|driving force/i.test(gp.id), steer, deg, gas: pd(c.gas, c.gasR, c.gasF), brake: pd(c.brk, c.brkR, c.brkF) };
+}
+const WH_ACTS = { up: '오른쪽 패들 (기어 올림)', down: '왼쪽 패들 (기어 내림)', e: 'E 진출·휴게소', v: '시점 바꾸기', c: '차 바꾸기', m: '소리 켜고 끄기' };
+function whKey(k) { dispatchEvent(new KeyboardEvent('keydown', { key: k })); dispatchEvent(new KeyboardEvent('keyup', { key: k })); }
+function whStep(dt, now) { // every frame: wheel and pedals into DRV.ax, buttons into key presses
+  const gp = whPick();
+  if (gp && !WH.seen) { WH.seen = true; if (!$('drive').hidden) toast(WH.cfg.gas === undefined ? '핸들이 연결됐어요 · H를 눌러 페달을 맞춰 주세요' : '핸들이 연결됐어요'); }
+  if (!gp || !WH.cfg.on || WH.open) { DRV.ax = null; WH.btn = []; if (WH.ffb) ffbStep(dt, now, gp ? whRead(gp) : { deg: 0 }); return; }
+  const r = whRead(gp); DRV.ax = r; WH.last = r;
+  const b = gp.buttons.map(x => !!(x && (x.pressed || x.value > 0.5))), prev = WH.btn || [];
+  for (const [act, i] of Object.entries(WH.cfg.btn || {})) if (b[i] && !prev[i]) {
+    if (act === 'up' || act === 'down') { if (DRV.gmode !== 'manual') setGearMode('manual'); shiftGear(act === 'up'); }
+    else whKey(act);
+  }
+  WH.btn = b;
+  const hd = $('whud'); if (hd) { hd.hidden = !WH.cfg.show; if (WH.cfg.show) hd.textContent = `핸들 ${Math.round(r.deg)}° · 가속 ${r.gas === null ? '-' : Math.round(r.gas * 100) + '%'} · 브레이크 ${r.brake === null ? '-' : Math.round(r.brake * 100) + '%'}`; }
+  ffbStep(dt, now, r);
+}
+// ---- setup screen ----
+const WH_STEPS = [
+  { k: 'steer', t: '핸들을 오른쪽으로 90도쯤 돌리고 잠깐 잡고 계세요', t2: '이제 핸들을 똑바로 가운데에 두세요' },
+  { k: 'gas', t: '가속 페달을 끝까지 밟고 잠깐 계세요', t2: '이제 가속 페달에서 발을 떼세요' },
+  { k: 'brk', t: '브레이크 페달을 끝까지 밟고 잠깐 계세요', t2: '이제 브레이크에서 발을 떼세요' },
+  { k: 'up', t: '오른쪽 패들(기어 올림)을 한 번 당기세요', b: 1 },
+  { k: 'down', t: '왼쪽 패들(기어 내림)을 한 번 당기세요', b: 1 },
+  { k: 'e', t: 'E 진출·휴게소로 쓸 버튼을 하나 누르세요', b: 1 },
+  { k: 'v', t: '시점 바꾸기로 쓸 버튼을 하나 누르세요', b: 1 },
+];
+function whCalStart() { WH.cal = { i: 0, t0: performance.now() }; whCalReset(); WH.cfg.btn = {}; }
+function whCalReset() { const gp = whPick(); const C = WH.cal; if (!gp || !C) return; C.base = gp.axes.slice(); C.mn = gp.axes.slice(); C.mx = gp.axes.slice(); C.b0 = gp.buttons.map(x => !!(x && x.pressed)); C.still = 0; C.ph = 0; C.pv = undefined; }
+function whCalNext() { const C = WH.cal; C.i++; if (C.i >= WH_STEPS.length) { WH.cal = null; whSave(); return; } whCalReset(); }
+function whCalStep(gp, dt) { // two halves per axis: hold it turned or pressed, then let go; the axis that moved most is the one asked for
+  const C = WH.cal; if (!C || !gp) return; const S = WH_STEPS[C.i], ax = gp.axes;
+  if (S.b) { const i = gp.buttons.findIndex((x, j) => x && x.pressed && !C.b0[j] && !Object.values(WH.cfg.btn).includes(j)); if (i >= 0) { WH.cfg.btn[S.k] = i; whCalNext(); } return; }
+  const thr = S.k === 'steer' ? 0.1 : 0.5, used = S.k === 'steer' ? [] : [WH.cfg.steer, S.k === 'brk' ? WH.cfg.gas : undefined].filter(x => x !== undefined);
+  if (!C.ph) { let best = -1, bw = 0; for (let a = 0; a < ax.length; a++) { if (used.includes(a)) continue; const w = Math.abs(ax[a] - C.base[a]); if (w > bw) { bw = w; best = a; } }
+    if (best < 0 || bw < thr) { C.still = 0; C.pv = undefined; return; }
+    const v = ax[best], dv = C.pv === undefined || C.pa !== best ? 1 : Math.abs(v - C.pv); C.pv = v; C.pa = best;
+    C.still = dv < 0.01 ? C.still + dt : 0; if (C.still > 0.6) { C.ph = 1; C.ax = best; C.full = v; C.still = 0; C.pv = undefined; }
+    return; }
+  const v = ax[C.ax], dv = C.pv === undefined ? 1 : Math.abs(v - C.pv); C.pv = v;
+  C.still = dv < 0.01 && Math.abs(v - C.full) > thr * 0.8 ? C.still + dt : 0;
+  if (C.still > 0.6) {
+    if (S.k === 'steer') { WH.cfg.steer = C.ax; WH.cfg.steerC = v; WH.cfg.steerS = Math.sign(C.full - v) || 1; }
+    else { WH.cfg[S.k] = C.ax; WH.cfg[S.k + 'R'] = v; WH.cfg[S.k + 'F'] = C.full; }
+    whCalNext();
+  }
+}
+function whOpen(on) {
+  const el = $('whl'); if (!el) return; WH.open = on; el.hidden = !on; if (!on) { WH.cal = null; return; }
+  $('whLock').value = String(WH.cfg.lock); $('whRange').value = String(WH.cfg.range); $('whOn').checked = WH.cfg.on; $('whShow').checked = !!WH.cfg.show; $('whK').value = Math.round(WH.cfg.ffbK * 100); $('whInv').checked = !!WH.cfg.ffbInv;
+  const tick = () => { if (!WH.open) return; whPanel(); requestAnimationFrame(tick); }; WH.pt = performance.now(); requestAnimationFrame(tick);
+}
+function whPanel() {
+  const now = performance.now(), dt = Math.min(0.1, (now - WH.pt) / 1000); WH.pt = now;
+  const gp = whPick(); if (WH.cal) whCalStep(gp, dt);
+  const c = WH.cfg, ok = c.gas !== undefined && c.brk !== undefined && c.steer !== undefined;
+  $('whDev').textContent = WH.blocked ? '이 화면에서는 브라우저가 게임 컨트롤러를 막고 있어요. GitHub 플레이 주소에서 열어 주세요.' : gp ? '연결됨: ' + gp.id.replace(/\s*\(.*$/, '').slice(0, 60) : '핸들이 안 보여요. USB를 꽂고 핸들을 조금 돌리거나 버튼을 하나 눌러 보세요. (크롬은 입력이 한 번 들어와야 장치를 알려 줘요)';
+  const S = WH.cal && WH_STEPS[WH.cal.i];
+  $('whStep').innerHTML = S ? `<b>${WH.cal.i + 1}/${WH_STEPS.length}</b> ${WH.cal.ph ? S.t2 : S.t}` : ok ? '맞춤 완료. 다시 하려면 "맞추기 시작"을 누르세요.' : '아직 페달을 맞추지 않았어요. "맞추기 시작"을 누르고 안내를 따라 주세요.';
+  $('whSkip').hidden = !S || !S.b; $('whGo').textContent = WH.cal ? '처음부터 다시' : '맞추기 시작';
+  if (gp) { const r = whRead(gp), bar = (id, f) => { $(id).style.width = Math.round(clamp(f, 0, 1) * 100) + '%'; };
+    $('whSteerTxt').textContent = Math.round(r.deg) + '°'; $('whSteerBar').style.left = (50 + r.steer * 50) + '%';
+    bar('whGasBar', r.gas || 0); bar('whBrkBar', r.brake || 0);
+    $('whRaw').textContent = '축: ' + gp.axes.map((v, i) => i + '=' + v.toFixed(2)).join('  ') + '\n눌린 버튼: ' + (gp.buttons.map((x, i) => x && x.pressed ? i : -1).filter(i => i >= 0).join(', ') || '없음') + '\n버튼 연결: ' + (Object.entries(c.btn || {}).map(([k, i]) => WH_ACTS[k] + ' → ' + i).join(', ') || '없음'); }
+  $('whFfbTxt').textContent = WH.ffb ? '포스 피드백 켜짐' : WH.ffbMsg || '꺼짐';
+}
+if ($('whl')) {
+  $('whClose').onclick = () => whOpen(false);
+  $('whGo').onclick = () => whCalStart();
+  $('whSkip').onclick = () => whCalNext();
+  $('whLock').onchange = e => { WH.cfg.lock = +e.target.value; whSave(); };
+  $('whRange').onchange = e => { WH.cfg.range = +e.target.value; whSave(); };
+  $('whOn').onchange = e => { WH.cfg.on = e.target.checked; whSave(); };
+  $('whShow').onchange = e => { WH.cfg.show = e.target.checked; whSave(); };
+  $('whK').oninput = e => { WH.cfg.ffbK = +e.target.value / 100; whSave(); };
+  $('whInv').onchange = e => { WH.cfg.ffbInv = e.target.checked; whSave(); };
+  $('whFfb').onclick = () => ffbConnect(true);
+  $('whTest').onclick = () => { WH.testT = performance.now(); };
+  $('dWheel').onclick = () => whOpen(true);
+}
+addEventListener('keydown', e => { if ($('drive').hidden || !$('whl')) return; if (e.key === 'h' || e.key === 'H' || e.key === 'ㅗ') whOpen(!WH.open); else if (e.key === 'Escape' && WH.open) { whOpen(false); e.stopImmediatePropagation(); } }, true);
+addEventListener('pagehide', () => ffbOff());
+addEventListener('gamepadconnected', () => { WH.seen = false; });
+// ---- force feedback ----
+function ffbSend(a) { const d = WH.ffb; if (!d || WH.ffbBusy) return false; WH.ffbBusy = true; d.sendReport(0, new Uint8Array(a)).catch(e => { WH.ffbErr = (WH.ffbErr || 0) + 1; if (WH.ffbErr > 20) { WH.ffb = null; WH.ffbMsg = '핸들이 힘 명령을 받지 않아요'; } }).finally(() => { WH.ffbBusy = false; }); return true; }
+function ffbQueue(list) { // a few setup commands in order
+  const d = WH.ffb; if (!d) return Promise.resolve(); let p = Promise.resolve(); for (const a of list) p = p.then(() => d.sendReport(0, new Uint8Array(a))).catch(() => { }); return p; }
+async function ffbConnect(ask) {
+  if (!navigator.hid) { WH.ffbMsg = '이 브라우저는 포스 피드백(WebHID)을 지원하지 않아요. 크롬이나 엣지에서 열어 주세요.'; return; }
+  try {
+    let d = (await navigator.hid.getDevices()).find(x => x.vendorId === 0x046d);
+    if (!d && ask) [d] = await navigator.hid.requestDevice({ filters: [{ vendorId: 0x046d }] });
+    if (!d) { if (ask) WH.ffbMsg = '핸들을 고르지 않았어요'; return; }
+    if (!d.opened) await d.open();
+    WH.ffb = d; WH.ffbErr = 0; WH.ffbMsg = ''; WH.cfg.ffb = true; whSave();
+    const rg = WH.cfg.range; await ffbQueue([[0xf5, 0, 0, 0, 0, 0, 0], [0xf8, 0x81, rg & 0xff, rg >> 8, 0, 0, 0]]); // built-in centring off (the game makes its own), rotation range
+    WH.ffbLvl = -1;
+  } catch (e) { WH.ffb = null; WH.ffbMsg = /security|policy|allowed/i.test(String(e && (e.name + e.message))) ? '이 화면에서는 브라우저가 막아요. GitHub 플레이 주소에서 열어 주세요.' : '연결하지 못했어요. 로지텍 G HUB를 끄고 다시 해 보세요.'; }
+}
+function ffbOff() { // leave the wheel with its normal light centring
+  if (!WH.ffb) return; ffbQueue([[0x13, 0, 0, 0, 0, 0, 0], [0xfe, 0x0d, 2, 2, 48, 0, 0], [0x14, 0, 0, 0, 0, 0, 0]]); WH.ffbLvl = -1;
+}
+function ffbForce(now, r, dt) { // -1..1, positive turns the wheel to the right
+  const v = DRV.v, sp = clamp(v / 33, 0, 1), deg = r.deg, vel = (deg - (WH.pdeg === undefined ? deg : WH.pdeg)) / Math.max(dt, 0.008); WH.pdeg = deg;
+  if (now - (WH.testT || -1e9) < 500) return 0.6; // test button: a short pull to the right
+  if (WH.open || !WH.cfg.on || DRV.mode !== 'drive') return 0; // setup screen or a menu: the wheel turns freely
+  // self-centring: light when parked, heavier with speed; damping keeps it from oscillating
+  let f = -clamp(deg / 90, -1.5, 1.5) * (0.18 + 0.55 * sp) - vel * (0.0012 + 0.0016 * sp);
+  // bumps: bridge joints and crashes kick the wheel
+  if (WH.bump > 0.02) { f += (Math.random() - 0.5) * WH.bump * 1.2; WH.bump *= Math.exp(-dt * 14); }
+  if (DRV.shake > 0.05) f += (Math.random() - 0.5) * DRV.shake * 1.5;
+  if (v > 2 && !DRV.inT) f += (Math.random() - 0.5) * 0.03 * sp; // road texture
+  return clamp(f, -1, 1);
+}
+function ffbStep(dt, now, r) {
+  if (!WH.ffb) return;
+  let f = ffbForce(now, r, dt) * WH.cfg.ffbK; if (WH.cfg.ffbInv) f = -f;
+  const lvl = clamp(Math.round(0x80 - f * 127), 0, 255); // the wheel's own sign: below 0x80 pulls one way, above the other ("방향 반대로" flips it)
+  if (lvl === WH.ffbLvl && now - (WH.ffbT || 0) < 250) return;
+  if (ffbSend(lvl === 0x80 ? [0x13, 0, 0, 0, 0, 0, 0] : [0x11, 0x08, lvl, 0x80, 0, 0, 0])) { WH.ffbLvl = lvl; WH.ffbT = now; }
+}
+if (WH.cfg.ffb && navigator.hid) ffbConnect(false); // a wheel allowed before reconnects by itself
 
 // ===== BOOT =====
 initDesign(null);
