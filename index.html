@@ -2455,8 +2455,8 @@ function gAt(R, s) { const [k, t] = idxAt(R, s); return lerp(R.GF[k], R.GF[k + 1
 function cnv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 function tex(c, rep) { const t = new THREE.CanvasTexture(c); t.anisotropy = (G && G.aniso) || 4; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; } t.needsUpdate = true; return t; }
 const roadTexCache = {};
-function roadTex(nl, solid, nz) {
-  const ck = nl + (solid ? 's' : '') + (nz >= 0 ? 'n' + nz : '');
+function roadTex(nl, solid, nz, xedge) {
+  const ck = nl + (solid ? 's' : '') + (nz >= 0 ? 'n' + nz : '') + (xedge ? 'x' : '');
   if (roadTexCache[ck]) return roadTexCache[ck];
   const hw = 2.0 + nl * 3.6 + 3.0, c = cnv(1024, 256), x = c.getContext('2d');
   const px = l => (l + hw) / (2 * hw) * 1024;
@@ -2478,7 +2478,8 @@ function roadTex(nl, solid, nz) {
     if (nz >= 0) line(s * (nz === 2 ? 1.92 : 1.95), 0.18, '#f0c228'); // 국도: the line next to the median is the yellow centre line
     else line(s * 2.0, 0.18, '#f4f4f0'); // expressways: white edge line on the median side too
     for (let k = 1; k < nl; k++) line(s * (2.0 + k * 3.6), 0.16, '#f4f4f0', !solid);
-    line(s * (2.0 + nl * 3.6), 0.2, '#f4f4f0');
+    if (xedge) { x.fillStyle = '#f4f4f0'; const a = px(s * (2.0 + nl * 3.6) - 0.15), b = px(s * (2.0 + nl * 3.6) + 0.15); for (let q = 0; q < 4; q++) x.fillRect(Math.min(a, b), q * 64, Math.abs(b - a), 32); } // 변속차로: a thick dashed line, 2.5 m on and 2.5 m off
+    else line(s * (2.0 + nl * 3.6), 0.2, '#f4f4f0');
   }
   return roadTexCache[ck] = tex(c, true);
 }
@@ -2618,6 +2619,44 @@ function roadsideRails(R, ga, gb, sd) {
   }
   // round striped ends where the run starts and stops (both rails where the upper one reaches the end)
   for (const [i, dir] of [[0, -1], [cls.length - 1, 1]]) { const k = ga + i, f = R.HW[k] - 0.1; capEnd(R, R.S[k], dir, sd, f, TB_C, 0.254); if (cls[i] >= 2) capEnd(R, R.S[k], dir, sd, f, TB_UP, 0.155); }
+}
+// Near ICs, JCs and rest areas the plain roadside rail is left out (R.rz). Once every ramp, taper, toll plaza and local road
+// is built, put the rail back along each side wherever nothing joins the road: the edge beside a rest area's grass strip,
+// the far side of a trumpet IC, the stretches between a taper and the ramp's nose. It stops where a ramp, a taper or a
+// plaza meets the road, with a round striped end.
+function gapRails(R) {
+  if (!G.occ) { // what joins the roads: ramp centrelines (lanes about 4.2 m each side) and local roads, in a coarse grid
+    const C = 30, M = new Map(), put = (x, y, z, r) => { const k = Math.floor(x / C) * 100000 + Math.floor(z / C); let a = M.get(k); if (!a) M.set(k, a = []); a.push(x, y, z, r); };
+    for (const P of G.rampPaths || []) for (const p of P) put(p[0], p[1], p[2], 5.2);
+    if (G.lnet) for (const e of G.lnet.edges) if (e.pts) for (const p of e.pts) put(p[0], p[1], p[2], (p[3] || 4) + 1.5);
+    G.occ = (x, y, z) => { const cx = Math.floor(x / C), cz = Math.floor(z / C); for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const a = M.get((cx + dx) * 100000 + cz + dz); if (a) for (let q = 0; q < a.length; q += 4) if (Math.abs(a[q + 1] - y) < 3 && Math.hypot(a[q] - x, a[q + 2] - z) < a[q + 3]) return true; } return false; };
+  }
+  const k0 = R.k0 || 0, k1 = R.k1 === undefined ? R.M - 1 : R.k1, o = {};
+  const inPl = (x, y, z) => G.plazas.some(p => { const dx = x - p.x, dz = z - p.z; return Math.abs(dx * p.fx + dz * p.fz) < p.hl + 6 && Math.abs(dx * p.fz - dz * p.fx) < p.hw + 6 && Math.abs(y - p.y) < 4; });
+  for (const sd of [-1, 1]) {
+    const tz = (G.taperZ || []).filter(t => t.R === R && t.sd === sd);
+    const ok = []; for (let k = 0; k < R.M; k++) {
+      let v = k >= k0 && k <= k1 && R.rz[k] && R.ST[k] === 0 && !(R.xs || []).some(X => Math.abs(R.S[k] - X.s) < 45) && !tz.some(t => R.S[k] > t.a - 8 && R.S[k] < t.b + 8);
+      if (v) for (const L of [0.6, 2.4, 4.6, 7]) { posAt(R, R.S[k], sd * (R.HW[k] + L), o); if (G.occ(o.x, o.y, o.z) || inPl(o.x, o.y, o.z)) { v = false; break; } }
+      ok.push(v);
+    }
+    for (let k = 1; k < R.M - 1; k++) if (!ok[k] && ok[k - 1] && ok[k + 1] && R.rz[k] && R.ST[k] === 0) ok[k] = true;
+    let st = -1;
+    for (let k = 0; k <= R.M; k++) { const on = k < R.M && ok[k]; if (on && st < 0) st = k; if (!on && st >= 0) { const a = st, b = k - 1; st = -1; if (R.S[b] - R.S[a] < 12) continue;
+      G.gapN = (G.gapN || 0) + 1; G.gapM = (G.gapM || 0) + R.S[b] - R.S[a];
+      const ex = !R.nat, F = routeFrames(R, a, b), face = i => R.HW[a + i] - 0.1, C = ex ? TB_C : WB_C;
+      sweepVar('rail', F, i => ex ? railShape(THRIE, face(i), sd, TB_C) : wbShape(face(i), sd), 4, true);
+      let n = 0; for (let ss = Math.ceil(R.S[a] / WB_STEP) * WB_STEP; ss <= R.S[b]; ss += WB_STEP) { posAt(R, ss, sd * (hwAt(R, ss) - 0.1), o); wbPost(o.x, o.y, o.z, o.fx, o.fz, sd, n++ % 5 === 0 ? 'refW' : null); }
+      // a striped end where the run stops short of something (not where it carries on into the plain rail outside the zone)
+      for (const [q, dir] of [[a, -1], [b, 1]]) { const nx = q + dir; if (nx >= 0 && nx < R.M && !R.rz[nx] && R.ST[nx] === 0) continue; capEnd(R, R.S[q], dir, sd, R.HW[q] - 0.1, C, ex ? 0.254 : 0.155); } } }
+  }
+}
+// a guardrail along a list of points; out: unit vector pointing away from the traffic at each point (the side behind the rail)
+function railAlong(pts, outs) {
+  if (pts.length < 2) return;
+  const F = pts.map((p, i) => ({ x: p[0], y: p[1], z: p[2], rx: outs[i][0], ry: 0, rz: outs[i][1], ux: 0, uy: 1, uz: 0, s: i ? 0 : 0 }));
+  for (let i = 1; i < F.length; i++) F[i].s = F[i - 1].s + Math.hypot(F[i].x - F[i - 1].x, F[i].z - F[i - 1].z);
+  sweep('rail', F, wbShape(0, 1), 4); wbPostsF(F, 0, 1, 'refW');
 }
 // posts along a list of frames (ramps): lat is the rail face, measured from the frame centre
 function wbPostsF(S, lat, sd, refl) {
@@ -3447,6 +3486,7 @@ function finishBuckets(world) {
     let mat = mats[key];
     if (!mat && /^lr\d$/.test(key)) mat = new THREE.MeshLambertMaterial({ map: laneTex(+key.slice(2)) });
     else if (!mat && key.startsWith('nroad')) { const [z, l] = key.slice(5).split('_').map(Number); mat = new THREE.MeshLambertMaterial({ map: roadTex(l, false, z) }); }
+    else if (!mat && key.startsWith('roadX')) mat = new THREE.MeshLambertMaterial({ map: roadTex(+key.slice(5), false, undefined, true), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     else if (!mat && key.startsWith('roadT')) mat = new THREE.MeshBasicMaterial({ map: roadTex(+key.slice(5), true), color: 0xb0b0ae });
     else if (!mat && key.startsWith('road')) mat = new THREE.MeshLambertMaterial({ map: roadTex(+key.slice(4)) });
     else if (!mat && key.startsWith('mural')) mat = muralMat(+key.slice(5));
@@ -3558,6 +3598,7 @@ function buildRoute(R) {
       for (let k = 0; k < M; k++) for (const c of cs) { const dd = Math.abs(R.S[k] - c); if (dd < 380) TF[k] = Math.min(TF[k], lerp(0.64, 1, sstep(35, 380, dd))); }
       for (let k = 1; k < M; k++) GF[k] = GF[k - 1] + (G0[k] - G0[k - 1]) / Math.max(0.3, (TF[k] + TF[k - 1]) / 2);
       R.GF = GF; R.TF = TF; } }
+  G.defer.push(() => gapRails(R)); // the guardrail beside IC, JC and rest-area stretches, wherever no ramp or lane joins
   const subRuns = (a, b) => { const out = []; let st = -1; for (let k = a; k <= b; k++) { const ok = !R.rz[k]; if (ok && st < 0) st = k; if ((!ok || k === b) && st >= 0) { const e = ok ? k : k - 1; if (e - st >= 1) out.push([st, e]); st = -1; } } return out; };
   for (const [t, a, b, nl] of runs) {
     const F = routeFrames(R, a, b), hw = 2.0 + nl * 3.6 + 3.0, taper = lsOf(a) < 0;
@@ -3672,6 +3713,13 @@ function buildCrossings(R) {
     }
   }
 }
+// a white arrow painted on a colour guide line, pointing the way traffic goes (d = +1 along the route, -1 against it)
+function guideArrow(A, B, d) {
+  let fx = (B.x - A.x) * d, fz = (B.z - A.z) * d; const l = Math.hypot(fx, fz) || 1; fx /= l; fz /= l; const rx = -fz, rz = fx, y = (A.y + B.y) / 2 + 0.006, cx = (A.x + B.x) / 2, cz = (A.z + B.z) / 2;
+  const P = (al, la) => [cx + fx * al + rx * la, y, cz + fz * al + rz * la];
+  quad('tpaint', P(-1.6, -0.09), P(-1.6, 0.09), P(0.35, 0.09), P(0.35, -0.09));
+  quad('tpaint', P(0.2, -0.2), P(0.2, 0.2), P(1.2, 0.02), P(1.2, -0.02));
+}
 function urbanAt(x, z) { const i = clamp(Math.round(x / CELL), 0, W - 1), j = clamp(Math.round(z / CELL), 0, H - 1); return MAP.urban[j * W + i]; }
 function buildRoadside(R) {
   const M = R.M, ev = evList(R);
@@ -3684,7 +3732,8 @@ function buildRoadside(R) {
       const nl = nlK(R, idxAt(R, e.s)[0]); let far = far0; for (let q = near0; q <= far0; q += 10) if (Math.abs(lnAt(R, clamp(e.s - d * q, 0, R.len)) - nl) > 0.01) { far = q - 10; break; } // stop where a lane is added or dropped
       const s0 = e.s - d * far, s1 = e.s - d * near0, lo = clamp(Math.min(s0, s1), 30, R.len - 30), hi = clamp(Math.max(s0, s1), 30, R.len - 30); if (hi - lo < 100) continue;
       const lines = [['gpink', nl - 1]]; if (e.type === 'jc' && nl > 1) lines.push(['ggreen', nl - 2]);
-      for (const [key, lane] of lines) { const F = []; const o = {}; for (let s = lo; s <= hi + 0.1; s += 10) { let L = laneOff(R, lane); if (e.type === 'ic' && key === 'gpink') { const t = clamp(1 - Math.abs(s - s1) / 160, 0, 1); L = lerp(L, hwAt(R, s) + 4, t * t * (3 - 2 * t)); } posAt(R, s, d * L, o); F.push({ x: o.x, y: o.y + 0.035, z: o.z, rx: -o.fz, ry: 0, rz: o.fx, ux: 0, uy: 1, uz: 0, s }); } sweep(key, F, [[-0.23, 0, 0], [0.23, 0, 1]]); }
+      for (const [key, lane] of lines) { const F = []; const o = {}; for (let s = lo; s <= hi + 0.1; s += 10) { let L = laneOff(R, lane); if (e.type === 'ic' && key === 'gpink') { const t = clamp(1 - Math.abs(s - s1) / 160, 0, 1); L = lerp(L, hwAt(R, s) + 4, t * t * (3 - 2 * t)); } posAt(R, s, d * L, o); F.push({ x: o.x, y: o.y + 0.035, z: o.z, rx: -o.fz, ry: 0, rz: o.fx, ux: 0, uy: 1, uz: 0, s }); } sweep(key, F, [[-0.23, 0, 0], [0.23, 0, 1]]);
+        for (let i = 2; i < F.length - 1; i += 5) guideArrow(F[i], F[i + 1], d); }
     }
   }
   // 2) chevron alignment signs on sharp curves, outside of each carriageway
@@ -4183,7 +4232,7 @@ function buildFacilities(R) {
   for (const info of G.icInfo) if (info.R === R) for (const d of [1, -1]) {
     const off = findRamp(info, -d * 430, d * info.e); if (!off || off.length < 3) continue;
     const F = pathFrames(off), out = []; for (const f of F) { if (f.s > 230) break; out.push({ ...f, y: f.y + 0.06, sep: 0 }); }
-    if (out.length > 1) sweep('gpink', out, [[-0.23, 0, 0], [0.23, 0, 1]]);
+    if (out.length > 1) { sweep('gpink', out, [[-0.23, 0, 0], [0.23, 0, 1]]); for (let i = 3; i < out.length - 1; i += 5) guideArrow(out[i], out[i + 1], 1); }
   }
   for (const T of R.tolls) { if (T.sc !== null) buildMainToll(R, T); else buildToll(R, kOf(R, T.t.i), T.t.name, T.d, 0); }
   // rest areas
@@ -4218,6 +4267,13 @@ function buildTapers() {
       const sq = sE0 + ((q[0] - p[0]) * R.FX[bk] + (q[2] - p[2]) * R.FZ[bk]), dir = sq >= sE0 ? 1 : -1; // the ramp runs off in +dir
       const sE = sE0, sA = clamp(sE - dir * TL, 0, R.len); if (Math.abs(sE - sA) < 40) continue;
       const W = off + 3.8, n = Math.ceil(Math.abs(sE - sA) / 5);
+      (G.taperZ || (G.taperZ = [])).push({ R, sd, a: Math.min(sA, sE), b: Math.max(sA, sE) });
+      { // the main road's edge line beside the taper becomes the thick dashed 변속차로 line (the shoulder joins the new lane)
+        const kk = idxAt(R, (sA + sE) / 2)[0], nlT = nlK(R, kk), hwT = 2.0 + nlT * 3.6 + 3.0, e = 2.0 + nlT * 3.6, oo = {};
+        if (!R.nat && Math.abs(R.HW[kk] - hwT) < 0.05) { const a0 = Math.min(sA, sE), a1 = Math.max(sA, sE), m = Math.ceil((a1 - a0) / 5), PT = (ss, l) => { posAt(R, ss, sd * l, oo); return [oo.x, oo.y + 0.004, oo.z]; }, U = l => 0.5 + sd * l / (2 * hwT);
+          for (let i = 0; i < m; i++) { const s1 = a0 + (a1 - a0) * i / m, s2 = a0 + (a1 - a0) * (i + 1) / m, l0 = e - 0.7, l1 = hwT - 0.02;
+            quad('roadX' + nlT, PT(s1, l0), PT(s1, l1), PT(s2, l1), PT(s2, l0), [U(l0), s1 / 20, U(l1), s1 / 20, U(l1), s2 / 20, U(l0), s2 / 20]); } }
+      }
       const inner = [], outer = [];
       for (let i = 0; i <= n; i++) { const ss = lerp(sA, sE, i / n), t = i / n, sm = t * t * (3 - 2 * t), hw = hwAt(R, ss);
         posAt(R, ss, sd * (hw - 0.05), o); inner.push([o.x, o.y + 0.025, o.z]);
@@ -4226,6 +4282,10 @@ function buildTapers() {
       for (let i = 0; i < n; i++) { const a = inner[i], b = inner[i + 1], c = outer[i + 1], d = outer[i];
         quad('ramp', a, b, [c[0], c[1], c[2]], [d[0], d[1], d[2]], [0, i / 4, 0, (i + 1) / 4, 1, (i + 1) / 4, 1, i / 4]);
         quad('deck', [d[0], d[1], d[2]], [c[0], c[1], c[2]], [c[0], c[1] - 1.2, c[2]], [d[0], d[1] - 1.2, d[2]]); }
+      { // a solid white edge line along the taper's outer side, where it is wide enough to be a lane
+        const E = i => { const v = outer[i], w = Math.hypot(v[0] - inner[i][0], v[2] - inner[i][2]); return { v, w, rx: -v[4] * sd, rz: v[3] * sd }; };
+        for (let i = 0; i < n; i++) { const A = E(i), B = E(i + 1); if (A.w < 1.2 || B.w < 1.2) continue; const P = (Q, d) => [Q.v[0] - Q.rx * d, Q.v[1] + 0.03, Q.v[2] - Q.rz * d];
+          quad('tpaint', P(A, 0.55), P(B, 0.55), P(B, 0.35), P(A, 0.35)); } }
       // the outer edge keeps its guardrail (the main road's own stops short of the taper)
       const RF = outer.map((v, i) => ({ x: v[0], y: v[1] - 0.025, z: v[2], rx: -v[4] * sd, ry: 0, rz: v[3] * sd, ux: 0, uy: 1, uz: 0, s: i * 5 }));
       const RF2 = RF.map(f => ({ ...f, x: f.x - f.rx * 0.1, z: f.z - f.rz * 0.1 }));
@@ -4814,6 +4874,7 @@ function buildToll(R, k, name, endDir, sd, v, dy = 0, al = 8) {
   const hwA = a => Math.max(endDir ? R.HW[k] + 0.5 : 0, lerp(4.4, wide / 2 + 2.5, 1 - sstep(35, 75, Math.abs(a))));
   for (let a = -75; a < 75; a += 5) quad('tplaza', P3(-hwA(a), a, 0.03), P3(hwA(a), a, 0.03), P3(hwA(a + 5), a + 5, 0.03), P3(-hwA(a + 5), a + 5, 0.03), [-hwA(a) / 4, a / 4, hwA(a) / 4, a / 4, hwA(a + 5) / 4, (a + 5) / 4, -hwA(a + 5) / 4, (a + 5) / 4]);
   G.plazas.push({ x, y, z, fx, fz, hl: 76, hw: wide / 2 + 3 });
+  for (const q of [-1, 1]) { const pts = [], outs = []; for (let a = -75; a <= 75; a += 5) { pts.push(P3(q * (hwA(a) + 0.5), a, 0)); outs.push([rx * q, rz * q]); } railAlong(pts, outs); } // guardrails along both edges of the plaza
   for (let al = -75; al <= 75; al += 6) for (let lat = -hwA(al) - 2; lat <= hwA(al) + 2.1; lat += 5) { const [px, pz] = at(lat, al); G.CQlo.push(px, pz, Yat(al) - 0.45); }
   // lane boundaries: booth islands between booth lanes, low walls beside the hi-pass lanes
   const cols = [];
@@ -4900,6 +4961,7 @@ function buildMainToll(R, T) {
   for (const sd of [-1, 1]) sweepVar('slope', F, i => { const w = Wd(F[i].s); return [[sd * (w - 0.05), 0.03, 0], [sd * (w + 0.6), -0.05, 0.06], [sd * (w + 9), -7, 1]]; }, 20);
   for (const f of F) { const w = Wd(f.s) + 3; for (let l = -w; l <= w + 0.1; l += 5) G.CQlo.push(f.x + f.rx * l, f.z + f.rz * l, f.y - 0.45); }
   G.plazas.push({ x, y, z, fx, fz, hl: TZ_IN + 30, hw: PH + 1 });
+  for (const sd of [-1, 1]) { const pts = [], outs = []; for (const f of F) { const w = Wd(f.s) + 0.5; pts.push([f.x + f.rx * sd * w, f.y, f.z + f.rz * sd * w]); outs.push([f.rx * sd, f.rz * sd]); } railAlong(pts, outs); } // guardrails along both edges of the plaza
   // paint
   const strip = (key, latOf, s0, s1, w, dy = 0.08) => { const L = []; for (let s = s0; s <= s1 + 0.1; s += 5) L.push(frameAt(R, Math.min(s, s1))); sweepVar(key, L, i => { const l = latOf(L[i].s); return [[l - w / 2, dy, 0], [l + w / 2, dy, 1]]; }, 4); };
   const s0 = sc - TZ_L, s1 = sc + TZ_L;
@@ -4985,6 +5047,12 @@ function buildRest(R, c) {
     const rampLo1 = G.CQlo.length;
     G.restInfo.push({ R, c, s0, sd, y: Y + 0.06, ty: (x, z) => Y + 0.06 + tiltY(x, z), rin, rout });
     const PAINT = 0.09, carYaw = u => Q(u, 60).yaw + Math.PI / 2;
+    { // guardrail round the lot: along its outer edge and across both ends, outside the ramps' band
+      const pt = (u, L) => { const o = Q(u, L); return [o.x, Y + 0.06, o.z]; }, out = (u, L, au, aL) => { const o = Q(u, L); const ux = o.fx * sd, uz = o.fz * sd, lx = -o.fz * sd, lz = o.fx * sd; return [ux * au + lx * aL, uz * au + lz * aL]; };
+      const pts = [], outs = []; for (let L = 40; L <= 151; L += 6) { pts.push(pt(-179, L)); outs.push(out(-179, L, -1, 0)); }
+      pts.push(pt(-179, 151.3)); outs.push(out(-179, 151.3, -0.7, 0.7)); for (let u = -175; u <= 175; u += 10) { pts.push(pt(u, 151.3)); outs.push(out(u, 151.3, 0, 1)); }
+      pts.push(pt(179, 151.3)); outs.push(out(179, 151.3, 0.7, 0.7)); for (let L = 146; L >= 40; L -= 6) { pts.push(pt(179, L)); outs.push(out(179, L, 1, 0)); }
+      railAlong(pts, outs); }
     // shrubs along the buffer
     for (let u = -170; u <= 170; u += 9) if (rnd() < 0.8) box([0.2 + rnd() * 0.06, 0.36 + rnd() * 0.08, 0.17], u, 19 + rnd() * 3, 3 + rnd() * 2, 2.2, 0, 1 + rnd() * 0.5);
     // painted lane edge of the main aisle and direction arrows
