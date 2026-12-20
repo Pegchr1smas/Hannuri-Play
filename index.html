@@ -2593,11 +2593,11 @@ function capEnd(R, s, dir, sd, face, C, hh) { // a half-round end curling back f
 }
 // 방음벽: white H-posts every 2 m holding panels: on a bridge clear panels in white frames on the parapet (glassy = true),
 // on an embankment a brown perforated absorbing panel below and a clear one above
-function noiseWall(R, F, a, b, sd, lat, y0, glassy) {
-  const top = y0 + (glassy ? 3.4 : 4.0), mid = glassy ? y0 : y0 + 2.4, L = sd * lat;
+function noiseWall(R, F, a, b, sd, lat, y0, glassy, rows = 2) { // rows: panels stacked 1.1 m each (1 or 2)
+  const RH = 1.1, top = y0 + rows * RH, mid = glassy ? y0 : y0 + RH, L = sd * lat;
   if (!glassy) sweep('nwBrown', F, [[L, y0, 0], [L, mid, 1]], 2);
-  sweep('nwGlass', F, [[L, mid, 0], [L, top, 1]], 2);
-  for (const y of glassy ? [y0, y0 + 1.15, y0 + 2.3, top - 0.08] : [mid - 0.05, top - 0.08]) sweep('nwFrame', F, [[L + sd * 0.03, y, 0], [L + sd * 0.03, y + 0.09, 1]], 4);
+  if (top > mid + 0.05) sweep('nwGlass', F, [[L, mid, 0], [L, top, 1]], 2);
+  const bars = [y0]; for (let q = 1; q <= rows; q++) bars.push(y0 + q * RH - 0.08); for (const y of bars) sweep('nwFrame', F, [[L + sd * 0.03, y, 0], [L + sd * 0.03, y + 0.09, 1]], 4);
   (G.nwAt = G.nwAt || []).push([R, (R.S[a] + R.S[b]) / 2, sd, glassy]);
   const o = {}; for (let ss = Math.ceil(R.S[a] / 2) * 2; ss <= R.S[b]; ss += 2) { posAt(R, ss, L, o); ibox('nwPost', o.x, o.y + (y0 + top) / 2, o.z, 0.12, top - y0, 0.18, Math.atan2(o.fx, o.fz)); }
 }
@@ -2621,8 +2621,8 @@ function roadsideRails(R, ga, gb, sd) {
   { // a modern expressway on a high bank across flat ground gets a noise wall behind the rail (more often near villages)
     const hs = []; for (let k = ga; k <= gb; k++) { posAt(R, R.S[k], sd * (R.HW[k] + 10), o); hs.push(R.Y[k] - sampleH(o.x / CELL, o.z / CELL)); }
     let st = -1; for (let i = 0; i <= hs.length; i++) { const k = ga + i, on = i < hs.length && hs[i] > 3.8 && styleKAt(R, k) === 'modern'; if (on && st < 0) st = i; if (!on && st >= 0) { const a = ga + st, b = ga + i - 1; st = -1; if (R.S[b] - R.S[a] < 200) continue;
-      const m = (a + b) >> 1, hsh = ((R.r.id || 1) * 104729 + a * 17 + (sd > 0 ? 5 : 0)) % 100; if (!(urbanAt(R.X[m], R.Z[m]) > 0.02 || hsh < 45)) continue;
-      const a2 = Math.min(b, a + 3), b2 = Math.max(a2, b - 3); if (R.S[b2] - R.S[a2] > 60) noiseWall(R, routeFrames(R, a2, b2), a2, b2, sd, R.HW[a2] + 1.35, -0.1, false); } } }
+      const m = (a + b) >> 1, hsh = ((R.r.id || 1) * 104729 + a * 17 + (sd > 0 ? 5 : 0)) % 100, urb = urbanAt(R.X[m], R.Z[m]); if (!(urb > 0.15 ? hsh < 70 : hsh < 8)) continue; // mostly where people live nearby
+      const a2 = Math.min(b, a + 3), b2 = Math.max(a2, b - 3); if (R.S[b2] - R.S[a2] > 60) noiseWall(R, routeFrames(R, a2, b2), a2, b2, sd, R.HW[a2] + 1.35, -0.1, false, hsh % 3 ? 2 : 1); } } }
   // posts every 4 m with a spacer behind each rail; a reflector on every fifth post
   let n = 0;
   for (let ss = Math.ceil(R.S[ga] / WB_STEP) * WB_STEP; ss <= R.S[gb]; ss += WB_STEP) {
@@ -3435,14 +3435,17 @@ function finishBuckets(world) {
     x.font = "700 30px sans-serif"; x.fillText('EXIT', w * 0.72, h / 2 + 3); x.beginPath(); x.moveTo(w * 0.05, h / 2); x.lineTo(w * 0.15, h * 0.18); x.lineTo(w * 0.15, h * 0.38); x.lineTo(w * 0.3, h * 0.38); x.lineTo(w * 0.3, h * 0.62); x.lineTo(w * 0.15, h * 0.62); x.lineTo(w * 0.15, h * 0.82); x.closePath(); x.fill(); });
   // 2025-style 비상문 band on new tunnels (최신형): a green band on the white tiles, chevrons running into ‘비상문 EXIT’ and the
   // runner at the door, a big chevron last; A has the door at its right end, B at its left (text never mirrored)
-  const bandTex = doorRight => simpleTex(2048, 160, (x, w, h) => {
-    x.clearRect(0, 0, w, h); const X = v => doorRight ? v : w - v, pale = '#f1efcf', grn = '#0f7a43';
-    x.fillStyle = grn; x.beginPath(); x.moveTo(X(0), 6); x.lineTo(X(w * 0.955), 6); x.lineTo(X(w), h / 2); x.lineTo(X(w * 0.955), h - 6); x.lineTo(X(0), h - 6); x.lineTo(X(w * 0.03), h / 2); x.closePath(); x.fill();
-    const chev = (c0, cw) => { x.fillStyle = pale; x.beginPath(); x.moveTo(X(c0), 14); x.lineTo(X(c0 + cw * 0.45), 14); x.lineTo(X(c0 + cw), h / 2); x.lineTo(X(c0 + cw * 0.45), h - 14); x.lineTo(X(c0), h - 14); x.lineTo(X(c0 + cw * 0.55), h / 2); x.closePath(); x.fill(); };
-    for (let i = 0; i < 4; i++) chev(w * (0.05 + i * 0.085), w * 0.06);
-    x.fillStyle = pale; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = "900 62px 'Noto Sans KR', sans-serif"; x.fillText('비상문', X(w * 0.52), h * 0.36); x.font = "800 44px sans-serif"; x.fillText('EXIT', X(w * 0.52), h * 0.75);
-    const bx = X(w * 0.645) - (doorRight ? 0 : 92); x.fillStyle = pale; x.fillRect(bx, 18, 92, h - 36); x.fillStyle = grn; x.fillRect(bx + 10, 26, 72, h - 52); x.fillStyle = pale; runner(x, bx + 46, h / 2 + 4, 1.05, doorRight ? 1 : -1, pale);
-    chev(w * 0.79, w * 0.1);
+  const bandTex = doorRight => simpleTex(1024, 180, (x, w, h) => { // one 9 m block (about 5.7 : 1), drawn twice on each side of the door
+    x.clearRect(0, 0, w, h); const X = v => doorRight ? v : w - v, pale = '#f1efcf', grn = '#0f7a43', t = 6, m = h / 2;
+    // the green block: a notched tail and a pointed head toward the door
+    x.fillStyle = grn; x.beginPath(); x.moveTo(X(0), t); x.lineTo(X(w * 0.925), t); x.lineTo(X(w), m); x.lineTo(X(w * 0.925), h - t); x.lineTo(X(0), h - t); x.lineTo(X(w * 0.075), m); x.closePath(); x.fill();
+    const chev = (c0, cw, th) => { x.fillStyle = pale; x.beginPath(); x.moveTo(X(c0), t + 10); x.lineTo(X(c0 + th), t + 10); x.lineTo(X(c0 + th + cw), m); x.lineTo(X(c0 + th), h - t - 10); x.lineTo(X(c0), h - t - 10); x.lineTo(X(c0 + cw), m); x.closePath(); x.fill(); };
+    // three thick chevrons packed close together after the tail
+    for (let i = 0; i < 3; i++) chev(w * (0.1 + i * 0.075), w * 0.07, w * 0.035);
+    x.fillStyle = pale; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = "900 54px 'Noto Sans KR', sans-serif"; x.fillText('비상문', X(w * 0.485), h * 0.37); x.font = "800 40px sans-serif"; x.fillText('EXIT', X(w * 0.485), h * 0.7);
+    // the door with the runner: a pale frame, green inside
+    { const bw = 104, bx = X(w * 0.67) - bw / 2; x.fillStyle = pale; x.fillRect(bx, 22, bw, h - 44); x.fillStyle = grn; x.fillRect(bx + (doorRight ? 30 : 10), 32, bw - 40, h - 64); runner(x, bx + bw / 2 - (doorRight ? 6 : -6), m + 6, 1.15, doorRight ? 1 : -1, pale); }
+    chev(w * 0.79, w * 0.075, w * 0.04); // the big chevron before the point
   }, false);
   // the LED boards hung over each cross passage: ‘← runner’ then a car (crossed out where only people may pass) and the
   // passage number; one atlas of 4 × 20 cells: people-only 1–40 first, then car passages 1–40
@@ -3707,7 +3710,7 @@ function buildRoute(R) {
       for (const sd of [-1, 1]) sweep('deck', F, [[sd * (hw + 0.6), 0.02, 0], [sd * (hw + 0.6), -0.7, 0], [sd * (hw - 1.5), -2.6, 0], [sd * 1e-4, -2.6, 1], [sd * 1e-4, 0.02, 1]]);
       for (const sd of [-1, 1]) { sweep('concrete', F, [[sd * hw, 0, 0], [sd * hw, 1.0, 0], [sd * (hw + 0.55), 1.0, 1], [sd * (hw + 0.55), -0.6, 1]]); sweep('rail', F, [[sd * (hw + 0.25), 1.15, 0], [sd * (hw + 0.25), 1.35, 1]]); const o = {}; for (let ss = Math.ceil(R.S[a] / 3) * 3; ss <= R.S[b]; ss += 3) { posAt(R, ss, sd * (hw + 0.25), o); ibox('post', o.x, o.y + 1.1, o.z, 0.07, 0.25, 0.07); } }
       if (!R.nat && styleKAt(R, (a + b) >> 1) === 'modern' && R.S[b] - R.S[a] > 60) { // some new bridges carry a clear noise wall on the parapet (near villages, and now and then elsewhere)
-        const mid = (a + b) >> 1, hsh = ((R.r.id || 1) * 7919 + a * 31) % 100; if (urbanAt(R.X[mid], R.Z[mid]) > 0.02 || hsh < 35) for (const sd of [-1, 1]) noiseWall(R, F, a, b, sd, hw + 0.42, 1.0, true); }
+        const mid = (a + b) >> 1, hsh = ((R.r.id || 1) * 7919 + a * 31) % 100, urb = urbanAt(R.X[mid], R.Z[mid]); if (urb > 0.15 ? hsh < 55 : hsh < 6) for (const sd of [-1, 1]) noiseWall(R, F, a, b, sd, hw + 0.42, 1.0, true, hsh % 2 ? 1 : 2); } // only some bridges, mostly by towns; one or two panels high
     }
     if (t === 1) buildTunnel(R, a, b);
   }
@@ -3901,10 +3904,10 @@ function buildTunnel(R, a, b) {
       // big green chevrons painted on the tiles, all pointing at the door (runner for people, car for vehicles); 국도 tunnels only have the lit door and signs
       if (nat) continue;
       if (modern) { // 최신형: one long green band each side, chevrons and ‘비상문 EXIT’ leading to the door from both ways
-        const LB = 26, l = xin + sd * 0.035, y0 = CURB + 0.55, y1 = y0 + LB * 160 / 2048;
-        for (const dir of [1, -1]) { const near = e.s - dir * (e.hl + 0.6), far = near - dir * LB, lo = Math.min(near, far), hi = Math.max(near, far), ca = Math.max(lo, sA + 4), cb = Math.min(hi, sB - 4); if (cb - ca < 6) continue;
+        const LB = 9, GB = 3, l = xin + sd * 0.035, y0 = CURB + 0.65, y1 = y0 + LB * 180 / 1024;
+        for (const dir of [1, -1]) for (let bi = 0; bi < 2; bi++) { const near = e.s - dir * (e.hl + 0.8 + bi * (LB + GB)), far = near - dir * LB, lo = Math.min(near, far), hi = Math.max(near, far), ca = Math.max(lo, sA + 4), cb = Math.min(hi, sB - 4); if (cb - ca < LB * 0.6) continue;
           const key = dir * sd > 0 ? 'tbandA' : 'tbandB', U = q => sd > 0 ? (q - lo) / (hi - lo) : (hi - q) / (hi - lo);
-          for (let q = ca; q < cb - 0.01; q += 2) { const q2 = Math.min(cb, q + 2), A = at(q, l, 0), B2 = at(q2, l, 0);
+          for (let q = ca; q < cb - 0.01; q += 1.5) { const q2 = Math.min(cb, q + 1.5), A = at(q, l, 0), B2 = at(q2, l, 0);
             quad(key, [A[0], A[1] + y0, A[2]], [B2[0], B2[1] + y0, B2[2]], [B2[0], B2[1] + y1, B2[2]], [A[0], A[1] + y1, A[2]], [U(q), 0, U(q2), 0, U(q2), 1, U(q), 1]); } }
         continue;
       }
