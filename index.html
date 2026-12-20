@@ -116,7 +116,7 @@ body.pro .tool.pro{display:flex}
 #mini{left:14px;bottom:110px;width:117px;height:156px;border-radius:10px;border:2px solid rgba(255,255,255,.55)}
 /* first-person view: the car's own screens show speed and the map, so the big readouts step aside and nothing covers the mirrors */
 #drive.ck #mini,#drive.ck #speedo{display:none}
-#drive.ck #prompt{bottom:auto;top:110px}
+#drive.ck #prompt{left:auto;right:14px;bottom:14px;transform:none;max-width:min(46%,560px);font-size:15px;padding:7px 13px;background:rgba(16,74,48,.88);text-align:right} /* first-person: E offers and notices sit low on the dashboard, off the windscreen */
 #drive.ck #region{right:auto;left:calc(50% - 150px);top:150px}
 #drive.ck #hudNext{right:auto;left:14px;top:84px;min-width:0;width:230px;font-size:13px;padding:6px 10px;background:rgba(10,30,22,.62)}
 #tunnelTag{left:50%;top:68px;transform:translateX(-50%);background:rgba(0,0,0,.6);border-radius:10px;padding:6px 14px;font-weight:700}
@@ -182,7 +182,7 @@ body.touch #tc{display:block;position:absolute;inset:0;pointer-events:none;z-ind
 body.touch #keys,body.touch #vbar,body.touch #dbtns{display:none}
 body.touch #speedo{right:auto;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));text-align:center}body.touch #speedo small{display:inline;margin-left:4px}
 body.touch #speedo b{font-size:38px}body.touch #tunnelTag{top:150px}
-body.touch #prompt{bottom:auto;top:108px;max-width:92%;text-align:center}body.touch #drive.ck #prompt{top:108px}
+body.touch #prompt{bottom:auto;top:108px;max-width:92%;text-align:center}body.touch #drive.ck #prompt{top:auto;right:auto;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));max-width:calc(100% - 400px);text-align:center}
 body.touch #mini{bottom:auto;top:84px;left:14px;width:96px;height:128px}
 body.touch #drive.ck #hudNext{top:84px}
 body.touch #hudNext{min-width:0;font-size:12.5px;padding:6px 9px;max-width:46%}
@@ -191,7 +191,7 @@ body.touch #region{width:min(300px,80vw);top:60px;max-height:calc(100% - 190px);
 #tcTip{position:absolute;left:50%;top:40%;transform:translateX(-50%);background:rgba(10,30,22,.9);border:2px solid #fff;border-radius:12px;padding:10px 14px;font-weight:700;text-align:center;pointer-events:none}
 #tcTip[hidden]{display:none}
 @media(max-height:430px){body.touch #mini{display:none}body.touch #tc .steer{width:66px;height:66px}#tcR{left:calc(90px + env(safe-area-inset-left))}#tcGas{height:96px;width:72px}#tcBrk{height:70px;width:72px;right:calc(94px + env(safe-area-inset-right))}#tcRow button{height:38px;font-size:12px;padding:0 7px}body.touch #speedo b{font-size:32px}#tcRow{width:min(340px,calc(100% - 440px))}}
-@media(max-width:600px){#tcRow,#drive.ck #tcRow{top:50%;left:auto;right:8px;transform:translateY(-50%);flex-direction:column;flex-wrap:nowrap;width:auto}#tcRow button{height:38px}body.touch #speedo{bottom:calc(150px + env(safe-area-inset-bottom))}body.touch #hudNext{max-width:44%}}
+@media(max-width:600px){#tcRow,#drive.ck #tcRow{top:50%;left:auto;right:8px;transform:translateY(-50%);flex-direction:column;flex-wrap:nowrap;width:auto}#tcRow button{height:38px}body.touch #speedo{bottom:calc(150px + env(safe-area-inset-bottom))}body.touch #hudNext{max-width:44%}body.touch #drive.ck #prompt{bottom:calc(150px + env(safe-area-inset-bottom));max-width:92%}}
 </style>
 </head>
 <body>
