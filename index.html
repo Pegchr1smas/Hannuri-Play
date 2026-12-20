@@ -120,7 +120,7 @@ body.pro .tool.pro{display:flex}
 #drive.ck #region{right:auto;left:calc(50% - 150px);top:150px}
 #drive.ck #hudNext{right:auto;left:14px;top:84px;min-width:0;width:230px;font-size:13px;padding:6px 10px;background:rgba(10,30,22,.62)}
 #whud{left:14px;bottom:70px;font-size:12px;background:rgba(10,30,22,.75);padding:4px 9px;border-radius:8px}#whud[hidden],#whl[hidden]{display:none}
-#whl{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:20;pointer-events:auto}
+#whl{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:60;pointer-events:auto}
 .whBox{background:#10261b;border:2px solid #f2c230;border-radius:14px;padding:14px 16px;width:min(560px,94vw);max-height:92vh;overflow:auto;font-size:14px;line-height:1.5}
 .whHd{display:flex;justify-content:space-between;align-items:center;font-size:17px}
 #whl button{border:2px solid rgba(255,255,255,.7);background:#1f4a35;color:#fff;border-radius:9px;padding:4px 10px;font-weight:700;font-family:inherit;cursor:pointer}
@@ -218,7 +218,7 @@ body.touch #region{width:min(300px,80vw);top:60px;max-height:calc(100% - 190px);
     <div class="stat"><small>혼잡 구간</small><b id="sJam">0곳</b></div>
     <div class="stars" id="sStars">☆☆☆</div>
     <button class="hbtn on" id="tTraffic">교통량</button>
-    <button class="hbtn" id="tHelp">도움말</button>
+    <button class="hbtn" id="tWheel" title="레이싱 핸들 설정 (H)">핸들</button><button class="hbtn" id="tHelp">도움말</button>
   </div>
 </header>
 <main>
@@ -255,13 +255,7 @@ body.touch #region{width:min(300px,80vw);top:60px;max-height:calc(100% - 190px);
   <div class="hud" id="speedo"><b id="spd">0</b><small>km/h <span id="warp"></span></small><small id="clk" style="opacity:.85"></small></div>
   <div class="hud" id="prompt" hidden></div>
   <div class="hud" id="whud" hidden></div>
-  <div id="whl" hidden><div class="whBox">
-    <div class="whHd"><b>레이싱 핸들 설정</b><button id="whClose">닫기 (H)</button></div>
-    <p id="whDev" class="whDev"></p>
-    <div class="whStep"><span id="whStep"></span> <button id="whGo">맞추기 시작</button> <button id="whSkip" hidden>이 버튼 건너뛰기</button></div>
-    <div class="whMeters">
-      <div><span>핸들</span><div class="whTrack"><i id="whSteerBar"></i></div><em id="whSteerTxt">0°</em></div>
-      <div><span>가속</span><div class="whBar"><i id="whGasBar" style="background:#3ccf6e"></i></div></div>
+
       <div><span>브레이크</span><div class="whBar"><i id="whBrkBar" style="background:#ff5a46"></i></div></div>
     </div>
     <div class="whOpts">
@@ -2329,6 +2323,8 @@ function initDesign(data) {
 // ===== DRIVE MODE (3D) =====
 const DRV = { dirty: true, on: false, R: null, lanes: 2, d: 1, s: 0, v: 0, lane: 0, lat: 0, latT: 0, t: 0, warp: 1, cam: 0, keys: {}, plan: null, mode: 'drive', stats: null, signs: [], R3: new Map() };
 const WH = { btn: [] }; // racing wheel state (see RACING WHEEL)
+for (const ty of ['keydown', 'keyup']) addEventListener(ty, e => { // Korean input method on: letters can arrive as "Process"; pass the physical key on instead
+  if (e.key === 'Process' && !e.__re && /^Key[A-Z]$/.test(e.code || '') && !$('drive').hidden) { e.stopImmediatePropagation(); const k = new KeyboardEvent(ty, { key: e.code.slice(3).toLowerCase(), code: e.code }); k.__re = true; dispatchEvent(k); } }, true);
 // phones and tablets: on-screen controls, a lighter render (fewer pixels, shorter view distance)
 const TOUCH = typeof matchMedia === 'function' && (matchMedia('(pointer: coarse)').matches || (typeof window !== 'undefined' && 'ontouchstart' in window && matchMedia('(hover: none)').matches));
 if (TOUCH && document.body && document.body.classList) document.body.classList.add('touch');
@@ -6499,6 +6495,7 @@ function whOpen(on) {
 function whPanel() {
   const now = performance.now(), dt = Math.min(0.1, (now - WH.pt) / 1000); WH.pt = now;
   const gp = whPick(); if (WH.cal) whCalStep(gp, dt);
+  if (WH.ffb && $('drive').hidden) ffbStep(dt, now, gp ? whRead(gp) : { deg: 0 }); // on the design screen nothing else drives the wheel's force
   const c = WH.cfg, ok = c.gas !== undefined && c.brk !== undefined && c.steer !== undefined;
   $('whDev').textContent = WH.blocked ? '이 화면에서는 브라우저가 게임 컨트롤러를 막고 있어요. GitHub 플레이 주소에서 열어 주세요.' : gp ? '연결됨: ' + gp.id.replace(/\s*\(.*$/, '').slice(0, 60) : '핸들이 안 보여요. USB를 꽂고 핸들을 조금 돌리거나 버튼을 하나 눌러 보세요. (크롬은 입력이 한 번 들어와야 장치를 알려 줘요)';
   const S = WH.cal && WH_STEPS[WH.cal.i];
@@ -6522,9 +6519,12 @@ if ($('whl')) {
   $('whInv').onchange = e => { WH.cfg.ffbInv = e.target.checked; whSave(); };
   $('whFfb').onclick = () => ffbConnect(true);
   $('whTest').onclick = () => { WH.testT = performance.now(); };
-  $('dWheel').onclick = () => whOpen(true);
+  $('dWheel').onclick = () => whOpen(true); if ($('tWheel')) $('tWheel').onclick = () => whOpen(true);
 }
-addEventListener('keydown', e => { if ($('drive').hidden || !$('whl')) return; if (e.key === 'h' || e.key === 'H' || e.key === 'ㅗ') whOpen(!WH.open); else if (e.key === 'Escape' && WH.open) { whOpen(false); e.stopImmediatePropagation(); } }, true);
+addEventListener('keydown', e => { // H opens the wheel setup (driving or design screen); Esc closes it without leaving the drive
+  if (!$('whl') || e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || '')) return;
+  if (e.key === 'Escape' && WH.open) { whOpen(false); e.stopImmediatePropagation(); return; }
+  if ((e.key === 'h' || e.key === 'H' || e.key === 'ㅗ' || e.code === 'KeyH') && (!$('drive').hidden || WH.open || $('modal').hidden)) { whOpen(!WH.open); e.stopImmediatePropagation(); } }, true);
 addEventListener('pagehide', () => ffbOff());
 addEventListener('gamepadconnected', () => { WH.seen = false; });
 // ---- force feedback ----
@@ -6572,5 +6572,12 @@ initDesign(null);
 
 }
 </script>
+  <div id="whl" hidden><div class="whBox">
+    <div class="whHd"><b>레이싱 핸들 설정</b><button id="whClose">닫기 (H)</button></div>
+    <p id="whDev" class="whDev"></p>
+    <div class="whStep"><span id="whStep"></span> <button id="whGo">맞추기 시작</button> <button id="whSkip" hidden>이 버튼 건너뛰기</button></div>
+    <div class="whMeters">
+      <div><span>핸들</span><div class="whTrack"><i id="whSteerBar"></i></div><em id="whSteerTxt">0°</em></div>
+      <div><span>가속</span><div class="whBar"><i id="whGasBar" style="background:#3ccf6e"></i></div></div>
 </body>
 </html>
