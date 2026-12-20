@@ -5700,8 +5700,8 @@ function updateTraffic(R, cx) {
 function startDrive(r, d, sStart, lane) {
   $('drive').hidden = false; $('loading').hidden = false;
   if (TOUCH && innerHeight > innerWidth) { const tp = $('tcTip'); tp.hidden = false; clearTimeout(DRV.tipT); DRV.tipT = setTimeout(() => { tp.hidden = true; }, 5000); }
-  setTimeout(async () => {
-    try { await document.fonts.load("900 40px 'Noto Sans KR'"); await document.fonts.load("700 40px 'Noto Sans KR'"); } catch (e) { }
+  setTimeout(async () => { try {
+    try { await Promise.race([Promise.all([document.fonts.load("900 40px 'Noto Sans KR'"), document.fonts.load("700 40px 'Noto Sans KR'")]), new Promise(q => setTimeout(q, 3000))]); } catch (e) { } // a font that never arrives must not hold the drive
     initThree(); sizeGL();
     if (DRV.dirty || !G.world) { buildWorld(); if (!G.veh) makeVehicles(); }
     enterRoute(r, d, sStart, lane);
@@ -5709,7 +5709,13 @@ function startDrive(r, d, sStart, lane) {
     $('loading').hidden = true;
     if (WH.ffb) ffbQueue([[0xf5, 0, 0, 0, 0, 0, 0]]); // the game makes the wheel's centring itself
     if (!DRV.on) { DRV.on = true; DRV.last = performance.now(); requestAnimationFrame(driveFrame); }
-  }, 30);
+  } catch (e) { driveFail(e); } }, 30);
+}
+function driveFail(e) { // something broke while building the drive: say so on the loading screen instead of waiting forever
+  try { console.error(e); } catch (er) { }
+  const L = $('loading'), msg = String(e && e.message || e), gl = /webgl|context/i.test(msg), at = String(e && e.stack || '').split('\n').find(l => /:\d+:\d+/.test(l)) || '';
+  L.hidden = false; L.innerHTML = `<div style="text-align:center;max-width:86%;line-height:1.6">주행 화면을 만들다 멈췄어요.<br><span style="font-size:14px;font-weight:400">${gl ? '이 브라우저에서 3D(WebGL)를 켤 수 없어요. 크롬 설정에서 "그래픽 가속 사용"을 켜고 다시 열어 주세요.' : '아래 글을 찍어서 보내 주시면 고칠게요.'}</span><br><code style="font-size:12px;font-weight:400;color:#ffd23f;word-break:break-all">${esc(msg.slice(0, 240))} ${esc(at.trim().slice(-80))}</code><br><button id="ldBack" style="margin-top:10px;border:2px solid #fff;background:#1f4a35;color:#fff;border-radius:9px;padding:6px 14px;font-weight:700;font-family:inherit;cursor:pointer">설계로 돌아가기</button></div>`;
+  const b = $('ldBack'); if (b) b.onclick = () => { L.textContent = '길을 까는 중…'; DRV.on = false; $('drive').hidden = true; UI.dirty = true; };
 }
 function enterRoute(r, d, sStart, lane) {
   const R = DRV.R3.get(r.id); DRV.R = R; DRV.d = d;
