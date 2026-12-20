@@ -3883,32 +3883,30 @@ function buildTunnel(R, a, b) {
   for (const [k, dir] of [[a, -1], [b, 1]]) {
     const fx = R.FX[k], fz = R.FZ[k], h = 12;
     G.defer.push(() => portalMound(R, k, dir, hw, tw, h)); // once the ground is final
-    if (R.SEP[k] > 2 && typeof __forceJoinedPortal === 'undefined') { // twin tubes apart: each gets its own portal (test hook: one shared wall)
-      const w = hw + 8;
-      for (const sd of [-1, 1]) { const c = PK(R, k, sd * (1.2 + hw) / 2); addSign({ kind: 'portal', x: c[0] + fx * dir * 0.6, y: R.Y[k] + h / 2 - 0.5, z: c[2] + fz * dir * 0.6, nx: fx * dir, nz: fz * dir, w, h, depth: 2.5, o: { name: tun.name + '  ' + Math.round(tun.len).toLocaleString('ko-KR') + 'm', tubes: [0.5], tw: (2 * tw) / w, sep: true }, portal: true }); }
-      continue;
-    }
-    const w = 2 * hw + 8;
-    const tubes = [-1, 1].map(sd => 0.5 + sd * (1.2 + hw) / 2 / w * (dir === -1 ? 1 : -1));
-    addSign({ kind: 'portal', x: R.X[k] + fx * dir * 0.6, y: R.Y[k] + h / 2 - 0.5, z: R.Z[k] + fz * dir * 0.6, nx: fx * dir, nz: fz * dir, w, h, depth: 2.5, o: { name: tun.name + '  ' + Math.round(tun.len).toLocaleString('ko-KR') + 'm', tubes, tw: (2 * tw) / w }, portal: true });
+    // one slope face across both tubes (apart or side by side), as wide as the earth cover behind it, so nothing is open between them
+    const sepK = R.SEP[k] > 2 ? R.SEP[k] : 0, L = (1.2 + hw) / 2 + (R.SEP ? R.SEP[k] : 0), w = 2 * portalHalf(R, k, hw, tw);
+    const tubes = [-1, 1].map(sd => 0.5 + sd * L / w * (dir === -1 ? 1 : -1));
+    addSign({ kind: 'portal', x: R.X[k] + fx * dir * 0.6, y: R.Y[k] + h / 2 - 0.5, z: R.Z[k] + fz * dir * 0.6, nx: fx * dir, nz: fz * dir, w, h, depth: 2.5, o: { name: tun.name + '  ' + Math.round(tun.len).toLocaleString('ko-KR') + 'm', tubes, tw: (2 * tw) / w, sep: sepK > 0, nat }, portal: true });
   }
 }
+const PORTAL_SH = 0.35; // the cut slope behind a portal leans back 1 : 0.35
+function portalHalf(R, k, hw, tw) { const sepK = R.SEP[k] > 2 ? R.SEP[k] : 0; return sepK ? sepK + (1.2 + hw) / 2 + tw + 3 : hw + 3.5; }
 // The ground mesh is coarse (a point every 83 m) and is pulled down around the cut in front of a portal, so near the ends the
 // hill above a tunnel often sits lower than the tube, leaving the portal and the first stretch of tube standing out of the
 // slope. Each portal therefore gets its own earth cover: grass over the tube from the top of the portal face back into the
 // hill (until the real ground is higher), sloping 1:1.2 down at the sides, with concrete wing walls beside the portal face.
 function portalMound(R, k, dir, hw, tw, h) {
-  const s0 = R.S[k], inw = -dir, sepK = R.SEP[k] > 2 ? R.SEP[k] : 0, half = sepK ? sepK + (1.2 + hw) / 2 + tw + 3 : hw + 3.5, faceHW = sepK ? half - 1 : hw + 4;
+  const s0 = R.S[k], inw = -dir, sepK = R.SEP[k] > 2 ? R.SEP[k] : 0, half = portalHalf(R, k, hw, tw);
   const secs = []; let above = 0;
-  const U0 = Math.round(h * 0.85) - 1; // the portal's cut slope leans back 1 : 0.85, so the cover starts where its top edge is (in front of it, it would hang over the slope as a dark ledge)
+  const U0 = h * PORTAL_SH + 0.2; // the portal's cut slope leans back 1 : 0.85, so the cover starts where its top edge is (in front of it, it would hang over the slope as a dark ledge)
   for (let u = U0; u <= 240; u += 8) {
     const s = clamp(s0 + inw * u, R.S[0], R.S[R.M - 1]), o = posAt(R, s, 0, {}), top = o.y + h - 0.5 + (u - U0) * 0.06, nx = -o.fz, nz = o.fx;
-    const gC = G.surf(o.x, o.z); if (gC > top + 1) { if (++above >= 2) break; } else above = 0;
+    const tl = (sepK ? sepK : 0) + (1.2 + hw) / 2, gC = Math.min(G.surf(o.x, o.z), ...[-1, 1].flatMap(sd => [tl, tl + tw + 1].map(l => G.surf(o.x + nx * sd * l, o.z + nz * sd * l)))); if (gC > top + 1) { if (++above >= 2) break; } else above = 0; /* the hill must be above both tubes, not only above the centre line, before the cover may stop */
     const run = (top - o.y + 1.5) * 1.8 * Math.min(1, (u - U0) / 32), sideG = sd => G.surf(o.x + nx * sd * (half + run), o.z + nz * sd * (half + run));
     const base = sd => clamp(sideG(sd) - 0.8, o.y - 4, o.y - 1.5); // never hangs far down where a bridge leaves the portal
     const P = (lat, y) => [o.x + nx * lat, y, o.z + nz * lat], crown = u > U0 ? Math.min(2.5, (u - U0) * 0.15) : 0;
     // at the portal face the side slopes fold in to the face's edge (a hip), so nothing stands out in front of the portal
-    if (u === U0) { const eT = top - (sepK ? 0 : 3.2 * Math.min(1, (half / faceHW) ** 2)); /* the portal's cut slope falls away to the sides; the cover's front follows it */ secs.push({ L0: P(-half, eT), L1: P(-half, eT), C: P(0, top), R1: P(half, eT), R0: P(half, eT), o, top }); }
+    if (u === U0) { const eT = top - 3.2; /* the portal's cut slope falls away to the sides; the cover's front follows it */ secs.push({ L0: P(-half, eT), L1: P(-half, eT), C: P(0, top), R1: P(half, eT), R0: P(half, eT), o, top }); }
     else secs.push({ L0: P(-(half + run), base(-1)), L1: P(-half, top), C: P(0, top + crown), R1: P(half, top), R0: P(half + run, base(1)), o, top });
   }
   if (secs.length < 2) return;
@@ -5218,19 +5216,21 @@ function makeSignMesh(sg) {
     const back = new THREE.MeshLambertMaterial({ color: 0x8e979d });
     const front = new THREE.MeshBasicMaterial({ map: t });
     if (sg.portal) {
-      // 면벽형 갱문 like recent Korean tunnels (user's photos): an arched portal wall faced with tiles and a painted picture,
-      // a thin lit rim round the opening, sloped wing walls at its feet, yellow-black cushions, and the name on a board above.
-      // Behind it the cut slope leans back into the hill. Twin tubes close together share one long wall.
-      const W = sg.w, H = sg.h, B = -H / 2, T = H / 2, spr = -0.02 * H, ry = 0.34 * H, rw = sg.o.tw * W / 2, SH = 0.85;
+      // 갱문 like recent Korean tunnels (고삼터널 etc.): a short white concrete hood round each tube, its front edge rounded,
+      // pushed out of a cut slope in ground colour; a green LED ring inside the rim and the name in white LED letters standing
+      // on top (국도: plain hood, blue name board); yellow-black panels and cushions at the feet. Twin tubes that run apart
+      // each get a slope face reaching to the centre line, so the two faces meet and nothing is open between them.
+      const W = sg.w, H = sg.h, B = -H / 2, T = H / 2, spr = -0.02 * H, ry = 0.34 * H, rw = sg.o.tw * W / 2, SH = PORTAL_SH, led = !sg.o.nat;
       const zB = y => -(y - B) * SH;
       const tubes = sg.o.tubes.map(c => (c - 0.5) * W).sort((p, q) => p - q), twin = tubes.length > 1;
       const outline = (cx, a, b) => { const o = [[cx - a, B], [cx - a, spr]]; for (let q = 1; q < 24; q++) { const t = Math.PI - q / 24 * Math.PI; o.push([cx + Math.cos(t) * a, spr + Math.sin(t) * b]); } o.push([cx + a, spr], [cx + a, B]); return o; };
-      const nm = sg.o.name.split('  ')[0], seed = [...nm].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7), rnd = mulberry32(seed);
-      // the cut slope behind: ground-coloured, its top falling away to the sides like the hill, leaning back
-      const drop = twin || !sg.o.sep ? 3.2 : 0, topAt = x => T - drop * Math.min(1, (2 * x / W) ** 2);
-      const face = new THREE.Shape(); face.moveTo(-W / 2, B);
-      for (const cx of tubes) { for (const [x, y] of outline(cx, rw + 0.6, ry + 0.6)) face.lineTo(x, y); }
-      face.lineTo(W / 2, B); for (let q = 0; q <= 16; q++) { const x = W / 2 - q / 16 * W; face.lineTo(x, topAt(x)); } face.closePath();
+      const nm = sg.o.name.split('  ')[0];
+      // the cut slope: ground-coloured, leaning back; its top falls away to the open sides (not toward the other tube)
+      const xL = -W / 2, xR = W / 2, topAt = x => T - 3.2 * Math.min(1, (2 * x / W) ** 2); // the earth cover's front falls away to the sides; the face follows it
+      const HO = 1.0, HR = 0.32; // hood thickness, rounding of its front edge
+      const face = new THREE.Shape(); face.moveTo(xL, B);
+      for (const cx of tubes) { for (const [x, y] of outline(cx, rw + HO * 0.55, ry + HO * 0.55)) face.lineTo(x, y); }
+      face.lineTo(xR, B); for (let q = 0; q <= 20; q++) { const x = xR - q / 20 * (xR - xL); face.lineTo(x, topAt(x) + 0.5); } face.closePath(); // 0.5 m above the earth cover's front edge, so that edge is never seen from the road
       const fg = new THREE.ShapeGeometry(face, 24), fp = fg.attributes.position, fu = fg.attributes.uv;
       for (let i = 0; i < fp.count; i++) { fp.setZ(i, zB(fp.getY(i))); fu.setXY(i, fp.getX(i) / 6, fp.getY(i) / 6); }
       fg.computeVertexNormals();
@@ -5239,60 +5239,42 @@ function makeSignMesh(sg) {
         for (let i = 0; i < 1100; i++) { const v = r2(), k = v < 0.45 ? 0.86 : v < 0.8 ? 1.1 : v < 0.92 ? 0.74 : 1.25; x.fillStyle = `rgb(${Math.min(255, gc[0] * k) | 0},${Math.min(255, gc[1] * k) | 0},${Math.min(255, gc[2] * k) | 0})`; x.fillRect(r2() * w, r2() * h, 2 + r2() * 5, 2 + r2() * 4); }
         for (let i = 0; i < 18; i++) { x.fillStyle = 'rgba(150,146,136,.35)'; x.beginPath(); x.ellipse(r2() * w, r2() * h, 4 + r2() * 9, 2 + r2() * 4, r2() * 3, 0, 7); x.fill(); } }, true);
       mesh = new THREE.Mesh(fg, new THREE.MeshLambertMaterial({ map: slopeT, side: THREE.DoubleSide }));
-      // the portal wall: one arched band per tube, or one long wall with rounded top corners over both tubes
-      const A = rw + 1.7, AY = ry + 2.0, wallTop = spr + AY;
-      const wall = new THREE.Shape();
-      if (!twin) { const cx = tubes[0], O = outline(cx, A, AY), I = outline(cx, rw, ry).reverse(); wall.moveTo(O[0][0], O[0][1]); for (const p of O.slice(1)) wall.lineTo(p[0], p[1]); for (const p of I) wall.lineTo(p[0], p[1]); wall.closePath(); }
-      else { const xL = tubes[0] - A, xR = tubes[tubes.length - 1] + A, rc = 3.2; wall.moveTo(xL, B); wall.lineTo(xL, wallTop - rc); wall.quadraticCurveTo(xL, wallTop, xL + rc, wallTop); wall.lineTo(xR - rc, wallTop); wall.quadraticCurveTo(xR, wallTop, xR, wallTop - rc); wall.lineTo(xR, B);
-        for (const cx of [...tubes].reverse()) for (const p of outline(cx, rw, ry).reverse()) wall.lineTo(p[0], p[1]); wall.closePath(); }
-      const wg = new THREE.ExtrudeGeometry(wall, { depth: 0.75, bevelEnabled: false, curveSegments: 10 }); wg.translate(0, 0, -0.15);
-      { const p = wg.attributes.position, u = wg.attributes.uv; let x0 = 1e9, x1 = -1e9; for (let i = 0; i < p.count; i++) { x0 = Math.min(x0, p.getX(i)); x1 = Math.max(x1, p.getX(i)); }
-        for (let i = 0; i < p.count; i++) u.setXY(i, (p.getX(i) - x0) / (x1 - x0), (p.getY(i) - B) / (wallTop - B)); }
-      // the picture on the tiles: one of a few themes, picked by the tunnel's name
-      const muralC = cnv(1024, 512), mx = muralC.getContext('2d'), th = seed % 5, MW = 1024, MH = 512;
-      const bgs = [['#c9d2d8', '#aebdc8'], ['#b9a9b4', '#9d8c99'], ['#c7cdc2', '#a9b4a4'], ['#d0ccc4', '#bab3a7'], ['#c4c8cc', '#b3b8bd']][th];
-      { const g = mx.createLinearGradient(0, 0, 0, MH); g.addColorStop(0, bgs[0]); g.addColorStop(1, bgs[1]); mx.fillStyle = g; mx.fillRect(0, 0, MW, MH); }
-      if (th === 0) { // river with a boatman
-        for (let i = 0; i < 5; i++) { mx.fillStyle = `rgba(70,96,128,${0.12 + i * 0.05})`; mx.beginPath(); mx.moveTo(0, MH * (0.45 + i * 0.1)); for (let x = 0; x <= MW; x += 16) mx.lineTo(x, MH * (0.45 + i * 0.1) + Math.sin(x / 90 + i) * 14); mx.lineTo(MW, MH); mx.lineTo(0, MH); mx.fill(); }
-        mx.fillStyle = '#3c4650'; const bx = MW * (0.3 + rnd() * 0.3), by = MH * 0.5; mx.beginPath(); mx.moveTo(bx - 70, by); mx.lineTo(bx + 70, by); mx.lineTo(bx + 50, by + 14); mx.lineTo(bx - 50, by + 14); mx.fill(); mx.fillRect(bx + 4, by - 44, 7, 44); mx.beginPath(); mx.arc(bx + 7, by - 52, 8, 0, 7); mx.fill(); mx.strokeStyle = '#3c4650'; mx.lineWidth = 3; mx.beginPath(); mx.moveTo(bx - 30, by - 70); mx.lineTo(bx + 50, by + 10); mx.stroke(); }
-      else if (th === 1) { // wind turbines over a hedge
-        for (let i = 0; i < 40; i++) { mx.fillStyle = 'rgba(255,240,210,.35)'; mx.beginPath(); mx.arc(rnd() * MW, rnd() * MH * 0.6, 4 + rnd() * 10, 0, 7); mx.fill(); }
-        mx.strokeStyle = '#4a3f48'; mx.fillStyle = '#4a3f48'; for (let i = 0; i < 6; i++) { const x = 90 + i * 160 + rnd() * 40, y = MH * (0.18 + rnd() * 0.15), s = 0.7 + rnd() * 0.5; mx.lineWidth = 6 * s; mx.beginPath(); mx.moveTo(x, y); mx.lineTo(x, MH * 0.85); mx.stroke(); mx.lineWidth = 4 * s; for (let b = 0; b < 3; b++) { const a = b * 2.094 + i; mx.beginPath(); mx.moveTo(x, y); mx.lineTo(x + Math.cos(a) * 90 * s, y + Math.sin(a) * 90 * s); mx.stroke(); } }
-        mx.fillStyle = '#2f2a31'; mx.beginPath(); mx.moveTo(0, MH); for (let x = 0; x <= MW; x += 24) mx.lineTo(x, MH * 0.8 - Math.abs(Math.sin(x / 37)) * 40 - rnd() * 14); mx.lineTo(MW, MH); mx.fill(); }
-      else if (th === 2) { // mountain ridges and a rising sun
-        mx.fillStyle = 'rgba(255,226,170,.7)'; mx.beginPath(); mx.arc(MW * (0.25 + rnd() * 0.5), MH * 0.3, 46, 0, 7); mx.fill();
-        ['#8fa58c', '#6f8a72', '#4f6b57'].forEach((c, i) => { mx.fillStyle = c; mx.beginPath(); mx.moveTo(0, MH); let y = MH * (0.45 + i * 0.13); for (let x = 0; x <= MW; x += 32) { y = MH * (0.45 + i * 0.13) - Math.abs(Math.sin(x / (120 + i * 30) + i * 2)) * (70 - i * 15); mx.lineTo(x, y); } mx.lineTo(MW, MH); mx.fill(); }); }
-      else if (th === 3) { // tall grass and flowers
-        for (let i = 0; i < 70; i++) { const x = rnd() * MW, h2 = MH * (0.25 + rnd() * 0.35); mx.strokeStyle = 'rgba(80,96,70,.8)'; mx.lineWidth = 3; mx.beginPath(); mx.moveTo(x, MH); mx.quadraticCurveTo(x + 20, MH - h2 / 2, x + rnd() * 30 - 15, MH - h2); mx.stroke(); if (rnd() < 0.5) { mx.fillStyle = ['#c86a6a', '#d9a440', '#8a6fb0', '#e7e1d6'][i % 4]; mx.beginPath(); mx.arc(x + 5, MH - h2, 9, 0, 7); mx.fill(); } } }
-      else { mx.fillStyle = 'rgba(46,110,170,.55)'; mx.fillRect(0, MH * 0.78, MW, 26); mx.fillStyle = 'rgba(46,110,170,.3)'; mx.fillRect(0, MH * 0.84, MW, 10); }
-      mx.strokeStyle = 'rgba(255,255,255,.22)'; mx.lineWidth = 2; for (let x = 0; x <= MW; x += 32) { mx.beginPath(); mx.moveTo(x, 0); mx.lineTo(x, MH); mx.stroke(); } for (let y = 0; y <= MH; y += 32) { mx.beginPath(); mx.moveTo(0, y); mx.lineTo(MW, y); mx.stroke(); }
-      for (let i = 0; i < 160; i++) { mx.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '0,0,0'},${0.03 + rnd() * 0.05})`; mx.fillRect(Math.floor(rnd() * 32) * 32, Math.floor(rnd() * 16) * 32, 32, 32); }
-      const muralM = new THREE.MeshLambertMaterial({ map: tex(muralC) }), conc = new THREE.MeshLambertMaterial({ color: 0xd9d6ce, side: THREE.DoubleSide });
-      mesh.add(new THREE.Mesh(wg, [muralM, conc]));
-      // the opening's rim: a slim white line that glows faintly, as on new portals
-      const rimM = new THREE.MeshBasicMaterial({ color: 0xeef5ff, side: THREE.DoubleSide }); rimM.userData.glow = true;
-      for (const cx of tubes) { const O = outline(cx, rw + 0.24, ry + 0.24), I = outline(cx, rw, ry).reverse(), rs = new THREE.Shape(); rs.moveTo(O[0][0], O[0][1]); for (const p of O.slice(1)) rs.lineTo(p[0], p[1]); for (const p of I) rs.lineTo(p[0], p[1]); rs.closePath();
-        const rg = new THREE.ShapeGeometry(rs); rg.translate(0, 0, 0.62); mesh.add(new THREE.Mesh(rg, rimM)); }
-      // yellow-black: a striped panel at each foot of the arch and a crash cushion in front of it
+      // the hood: an arched concrete ring, long enough to reach back into the leaning slope, its front edge bevelled round
+      const conc = new THREE.MeshLambertMaterial({ color: 0xeceae4 }), zBack = zB(spr + ry + HO) - 0.8, zFront = 1.1, depth = zFront - zBack - 2 * HR;
+      for (const cx of tubes) {
+        const sh = new THREE.Shape(), O = outline(cx, rw + HO - HR, ry + HO - HR), I = outline(cx, rw + HR, ry + HR);
+        sh.moveTo(O[0][0], O[0][1]); for (const p of O.slice(1)) sh.lineTo(p[0], p[1]); sh.lineTo(I[I.length - 1][0], I[I.length - 1][1]); for (const p of I.slice().reverse()) sh.lineTo(p[0], p[1]); sh.closePath();
+        const hg = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: HR, bevelSize: HR, bevelSegments: 4, curveSegments: 12 });
+        hg.translate(0, 0, zBack + HR); { const p = hg.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < B) p.setY(i, B); } // the bevel would poke under the road at the feet
+        hg.computeVertexNormals(); mesh.add(new THREE.Mesh(hg, conc));
+        if (led) { // green LED strip just inside the rim
+          const ledM = new THREE.MeshBasicMaterial({ color: 0x3dff8a, side: THREE.DoubleSide }); ledM.userData.glow = true;
+          const rs = new THREE.Shape(), O2 = outline(cx, rw - 0.04, ry - 0.04), I2 = outline(cx, rw - 0.2, ry - 0.2).reverse(); rs.moveTo(O2[0][0], O2[0][1] + 0.6); for (const p of O2.slice(1)) rs.lineTo(p[0], Math.max(p[1], B + 0.6)); for (const p of I2) rs.lineTo(p[0], Math.max(p[1], B + 0.6)); rs.closePath();
+          const lg = new THREE.ShapeGeometry(rs); lg.translate(0, 0, zFront - 0.55); mesh.add(new THREE.Mesh(lg, ledM)); }
+      }
+      // yellow-black: a striped panel on the hood's front at each foot and a crash cushion in front of it
       const stripeT = simpleTex(64, 128, (x, w, h) => { x.fillStyle = '#f2c21b'; x.fillRect(0, 0, w, h); x.fillStyle = '#1b1b1b'; for (let i = -4; i < 8; i++) { x.beginPath(); x.moveTo(0, i * 32); x.lineTo(w, i * 32 + 32); x.lineTo(w, i * 32 + 48); x.lineTo(0, i * 32 + 16); x.fill(); } }, true);
       const stripeM = new THREE.MeshLambertMaterial({ map: stripeT });
       for (const cx of tubes) for (const sd of [-1, 1]) {
-        const pn = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.9), stripeM); pn.position.set(cx + sd * (rw + 0.62), B + 1.45, 0.64); mesh.add(pn);
-        const cu = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.0, 2.2), [stripeM, stripeM, conc, conc, stripeM, stripeM]); cu.position.set(cx + sd * (rw - 0.45), B + 1.0, 1.7); mesh.add(cu); }
-      // sloped wing walls at the outer feet of the wall, stepping down toward the road
-      { const ends = twin ? [tubes[0] - A, tubes[tubes.length - 1] + A] : [tubes[0] - A, tubes[0] + A], hW = Math.min(5.2, wallTop - B - 1), L = 9;
-        for (const [i, xe] of ends.entries()) { const sd = i ? 1 : -1, ws = new THREE.Shape(); ws.moveTo(0, 0); ws.lineTo(0, hW); ws.lineTo(L, 0.7); ws.lineTo(L, 0); ws.closePath();
-          const g2 = new THREE.ExtrudeGeometry(ws, { depth: 0.55, bevelEnabled: false }); g2.rotateY(-Math.PI / 2); const m2 = new THREE.Mesh(g2, [muralM, conc]); m2.position.set(xe + sd * 0.28, B + 0.5, 0.55); m2.rotation.y = -sd * 0.22; mesh.add(m2); } }
-      // the name: a blue board on two posts over a single tube, an LED board with lane arrows over a shared wall
-      { const pw = Math.max(4, 1.6 + nm.length * (twin ? 1.05 : 0.92)), ph = twin ? 1.55 : 1.3, pc = cnv(640, Math.round(640 * ph / pw)), px = pc.getContext('2d'), W2 = pc.width, H2 = pc.height;
-        px.textAlign = 'center'; px.textBaseline = 'middle';
-        if (!twin) { px.fillStyle = '#1e50b8'; px.fillRect(0, 0, W2, H2); px.strokeStyle = '#fff'; px.lineWidth = H2 * 0.06; px.strokeRect(H2 * 0.08, H2 * 0.08, W2 - H2 * 0.16, H2 * 0.84 - H2 * 0.0); px.fillStyle = '#fff'; px.font = `900 ${H2 * 0.62}px 'Noto Sans KR', sans-serif`; const sp = nm.split('').join(' '); fitText(px, sp, W2 * 0.86, H2 * 0.62); px.fillText(sp, W2 / 2, H2 * 0.54); }
-        else { px.fillStyle = '#111316'; px.fillRect(0, 0, W2, H2); px.fillStyle = '#f4f6f8'; px.shadowColor = '#cfe4ff'; px.shadowBlur = 10; fitText(px, nm, W2 * 0.66, H2 * 0.5); px.fillText(nm, W2 / 2, H2 * 0.56); px.shadowBlur = 0;
-          px.fillStyle = '#39e27a'; for (const ax of [W2 * 0.08, W2 * 0.92]) { px.beginPath(); px.moveTo(ax, H2 * 0.82); px.lineTo(ax - H2 * 0.22, H2 * 0.5); px.lineTo(ax - H2 * 0.08, H2 * 0.5); px.lineTo(ax - H2 * 0.08, H2 * 0.18); px.lineTo(ax + H2 * 0.08, H2 * 0.18); px.lineTo(ax + H2 * 0.08, H2 * 0.5); px.lineTo(ax + H2 * 0.22, H2 * 0.5); px.closePath(); px.fill(); } }
-        const nmM = new THREE.MeshBasicMaterial({ map: tex(pc) }); if (twin) nmM.userData.glow = true;
-        const cxN = twin ? (tubes[0] + tubes[tubes.length - 1]) / 2 : tubes[0], yN = wallTop + 0.9 + ph / 2;
-        const bd = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, 0.18), [conc, conc, conc, conc, nmM, conc]); bd.position.set(cxN, yN, 0.1); mesh.add(bd);
-        const postM = new THREE.MeshLambertMaterial({ color: 0x9aa2a8 }); for (const sd of [-1, 1]) { const po = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.0 + ph * 0.4, 0.12), postM); po.position.set(cxN + sd * pw * 0.32, wallTop + 0.45, 0.02); mesh.add(po); } }
+        const pn = new THREE.Mesh(new THREE.PlaneGeometry(HO - 2 * HR + 0.1, 1.9), stripeM); pn.position.set(cx + sd * (rw + HO / 2), B + 1.45, zFront + 0.01); mesh.add(pn);
+        const cu = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.0, 2.2), [stripeM, stripeM, conc, conc, stripeM, stripeM]); cu.position.set(cx + sd * (rw - 0.45), B + 1.0, zFront + 1.1); mesh.add(cu); }
+      // the name
+      const crown = spr + ry + HO;
+      const nameOne = twin && !sg.o.sep; for (const cx of (nameOne ? [(tubes[0] + tubes[tubes.length - 1]) / 2] : tubes)) {
+        if (led) { // white LED letters standing on the hood, on a slim dark bar
+          const ch = 1.25, pw = Math.max(3, nm.length * ch * 1.08 + 0.8), pc = cnv(1024, Math.round(1024 * ch / pw)), px = pc.getContext('2d'), W2 = pc.width, H2 = pc.height;
+          px.clearRect(0, 0, W2, H2); px.textAlign = 'center'; px.textBaseline = 'middle'; px.fillStyle = '#ffffff'; px.shadowColor = '#d8ecff'; px.shadowBlur = H2 * 0.08; fitText(px, nm, W2 * 0.96, H2 * 0.9); px.fillText(nm, W2 / 2, H2 * 0.54);
+          const nmM = new THREE.MeshBasicMaterial({ map: tex(pc), transparent: true, alphaTest: 0.25, side: THREE.DoubleSide, depthWrite: false }); nmM.userData.glow = true;
+          const yb = nameOne ? crown + 0.2 : crown - 0.05, pl = new THREE.Mesh(new THREE.PlaneGeometry(pw, ch), nmM); pl.position.set(cx, yb + 0.25 + ch / 2, zFront - 0.6); mesh.add(pl);
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(pw * 0.92, 0.22, 0.35), new THREE.MeshLambertMaterial({ color: 0x2c3036 })); bar.position.set(cx, yb + 0.12, zFront - 0.6); mesh.add(bar);
+          if (nameOne) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.3, crown + 0.2 - B, 0.3), conc); post.position.set(cx, (crown + 0.2 + B) / 2, zFront - 0.6); mesh.add(post); } }
+        else { // 국도: a blue board on two posts
+          const ph = 1.3, pw = Math.max(4, 1.6 + nm.length * 0.92), pc = cnv(640, Math.round(640 * ph / pw)), px = pc.getContext('2d'), W2 = pc.width, H2 = pc.height;
+          px.textAlign = 'center'; px.textBaseline = 'middle'; px.fillStyle = '#1e50b8'; px.fillRect(0, 0, W2, H2); px.strokeStyle = '#fff'; px.lineWidth = H2 * 0.06; px.strokeRect(H2 * 0.08, H2 * 0.08, W2 - H2 * 0.16, H2 * 0.84); px.fillStyle = '#fff'; const sp = nm.split('').join(' '); fitText(px, sp, W2 * 0.86, H2 * 0.62); px.fillText(sp, W2 / 2, H2 * 0.54);
+          const nmM = new THREE.MeshBasicMaterial({ map: tex(pc) }), yN = crown + 0.9 + ph / 2;
+          const bd = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, 0.18), [conc, conc, conc, conc, nmM, conc]); bd.position.set(cx, yN, zFront - 0.6); mesh.add(bd);
+          const postM = new THREE.MeshLambertMaterial({ color: 0x9aa2a8 }); for (const sd of [-1, 1]) { const po = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.2, 0.12), postM); po.position.set(cx + sd * pw * 0.32, crown + 0.5, zFront - 0.65); mesh.add(po); } }
+      }
     }
     else if (sg.pylon) { // free-standing rest-area pylon: a white slab with the face on both sides, lettered narrow sides, a red slanted cap, a concrete footing
       const sc = cnv(64, Math.max(64, Math.round(64 * sg.h / sg.depth / 8) * 8)); SIGN_DRAW.pylonSide(sc.getContext('2d'), sc.width, sc.height, sg.o);
