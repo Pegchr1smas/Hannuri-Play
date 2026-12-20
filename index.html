@@ -255,8 +255,23 @@ body.touch #region{width:min(300px,80vw);top:60px;max-height:calc(100% - 190px);
   <div class="hud" id="speedo"><b id="spd">0</b><small>km/h <span id="warp"></span></small><small id="clk" style="opacity:.85"></small></div>
   <div class="hud" id="prompt" hidden></div>
   <div class="hud" id="whud" hidden></div>
-
-      <div><span>브레이크</span><div class="whBar"><i id="whBrkBar" style="background:#ff5a46"></i></div></div>
+  <div class="hud" id="keys"><kbd>↑</kbd> 가속 <kbd>↓</kbd> 브레이크 <kbd>Space</kbd> 급제동 <kbd>←</kbd><kbd>→</kbd> 핸들(A·D)<br><kbd>E</kbd> 진출·휴게소 <kbd>V</kbd> 시점(운전석·본넷·뒤·하늘) <kbd>C</kbd> 차 바꾸기 <kbd>F</kbd> 자유 주행 <kbd>G</kbd> 자동/수동 <kbd>Z</kbd><kbd>X</kbd> 기어 <kbd>M</kbd> 소리 <kbd>T</kbd> 빠르게 <kbd>N</kbd> 시간 +3시간 <kbd>H</kbd> 레이싱 핸들 <kbd>Esc</kbd> 설계로</div>
+  <div id="vbar"></div>
+  <div id="flash"></div>
+  <div class="hud" id="crash" hidden></div>
+  <div id="tc"><button id="tcL" class="steer" data-k="ArrowLeft">◀</button><button id="tcR" class="steer" data-k="ArrowRight">▶</button><button id="tcBrk" data-k="ArrowDown">브레이크</button><button id="tcGas" data-k="ArrowUp">가속</button>
+    <div id="tcRow"><button data-tap="e">E 진출</button><button data-tap="v">시점</button><button data-tap="c">차</button><button data-tap="g" id="tcGear">자동</button><button class="gear" data-tap="z">−</button><button class="gear" data-tap="x">+</button><button data-tap="m" id="tcSnd">소리</button><button data-tap="Escape">설계로</button></div>
+    <div id="tcTip" hidden>휴대폰을 가로로 돌리면 더 넓게 보여요</div></div>
+  <div id="dbtns" style="pointer-events:auto"><button id="dView">시점 바꾸기</button><button id="dWheel">핸들 설정 (H)</button><button id="dBack">설계로 돌아가기</button></div>
+  <div id="loading">길을 까는 중…</div>
+</div>
+  <div id="whl" hidden><div class="whBox">
+    <div class="whHd"><b>레이싱 핸들 설정</b><button id="whClose">닫기 (H)</button></div>
+    <p id="whDev" class="whDev"></p>
+    <div class="whStep"><span id="whStep"></span> <button id="whGo">맞추기 시작</button> <button id="whSkip" hidden>이 버튼 건너뛰기</button></div>
+    <div class="whMeters">
+      <div><span>핸들</span><div class="whTrack"><i id="whSteerBar"></i></div><em id="whSteerTxt">0°</em></div>
+      <div><span>가속</span><div class="whBar"><i id="whGasBar" style="background:#3ccf6e"></i></div></div>      <div><span>브레이크</span><div class="whBar"><i id="whBrkBar" style="background:#ff5a46"></i></div></div>
     </div>
     <div class="whOpts">
       <label><input type="checkbox" id="whOn"> 핸들 쓰기</label>
@@ -269,16 +284,6 @@ body.touch #region{width:min(300px,80vw);top:60px;max-height:calc(100% - 190px);
       <label>힘 세기 <input type="range" id="whK" min="0" max="100"></label> <button id="whTest">오른쪽으로 당기기 시험</button> <label><input type="checkbox" id="whInv"> 힘 방향 반대로</label></div>
     <pre id="whRaw" class="whRaw"></pre>
   </div></div>
-  <div class="hud" id="keys"><kbd>↑</kbd> 가속 <kbd>↓</kbd> 브레이크 <kbd>Space</kbd> 급제동 <kbd>←</kbd><kbd>→</kbd> 핸들(A·D)<br><kbd>E</kbd> 진출·휴게소 <kbd>V</kbd> 시점(운전석·본넷·뒤·하늘) <kbd>C</kbd> 차 바꾸기 <kbd>F</kbd> 자유 주행 <kbd>G</kbd> 자동/수동 <kbd>Z</kbd><kbd>X</kbd> 기어 <kbd>M</kbd> 소리 <kbd>T</kbd> 빠르게 <kbd>N</kbd> 시간 +3시간 <kbd>H</kbd> 레이싱 핸들 <kbd>Esc</kbd> 설계로</div>
-  <div id="vbar"></div>
-  <div id="flash"></div>
-  <div class="hud" id="crash" hidden></div>
-  <div id="tc"><button id="tcL" class="steer" data-k="ArrowLeft">◀</button><button id="tcR" class="steer" data-k="ArrowRight">▶</button><button id="tcBrk" data-k="ArrowDown">브레이크</button><button id="tcGas" data-k="ArrowUp">가속</button>
-    <div id="tcRow"><button data-tap="e">E 진출</button><button data-tap="v">시점</button><button data-tap="c">차</button><button data-tap="g" id="tcGear">자동</button><button class="gear" data-tap="z">−</button><button class="gear" data-tap="x">+</button><button data-tap="m" id="tcSnd">소리</button><button data-tap="Escape">설계로</button></div>
-    <div id="tcTip" hidden>휴대폰을 가로로 돌리면 더 넓게 보여요</div></div>
-  <div id="dbtns" style="pointer-events:auto"><button id="dView">시점 바꾸기</button><button id="dWheel">핸들 설정 (H)</button><button id="dBack">설계로 돌아가기</button></div>
-  <div id="loading">길을 까는 중…</div>
-</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 {
@@ -6589,12 +6594,5 @@ initDesign(null);
 
 }
 </script>
-  <div id="whl" hidden><div class="whBox">
-    <div class="whHd"><b>레이싱 핸들 설정</b><button id="whClose">닫기 (H)</button></div>
-    <p id="whDev" class="whDev"></p>
-    <div class="whStep"><span id="whStep"></span> <button id="whGo">맞추기 시작</button> <button id="whSkip" hidden>이 버튼 건너뛰기</button></div>
-    <div class="whMeters">
-      <div><span>핸들</span><div class="whTrack"><i id="whSteerBar"></i></div><em id="whSteerTxt">0°</em></div>
-      <div><span>가속</span><div class="whBar"><i id="whGasBar" style="background:#3ccf6e"></i></div></div>
 </body>
 </html>
