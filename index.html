@@ -6512,7 +6512,7 @@ function cockpitOverlay() {
 // so a short setup (turn, press each pedal, pull each paddle) records them; it is kept in localStorage.
 // Force feedback talks to a Logitech wheel (G29/G27/G25/DFGT family) with its classic 7-byte commands.
 WH.cfg = (() => { try { return JSON.parse(localStorage.getItem('hannuri-wheel') || 'null'); } catch (e) { return null; } })() || {};
-WH.cfg.lock = WH.cfg.lock || 180; WH.cfg.range = WH.cfg.range || 900; WH.cfg.ffbK = WH.cfg.ffbK === undefined ? 0.55 : WH.cfg.ffbK; if (WH.cfg.on === undefined) WH.cfg.on = true;
+WH.cfg.lock = WH.cfg.lock || 180; WH.cfg.range = WH.cfg.range || 900; if (WH.cfg.ffbK === undefined || (WH.cfg.ffbK === 0.55 && !WH.cfg.ffbV)) WH.cfg.ffbK = 0.85; WH.cfg.ffbV = 2; if (WH.cfg.on === undefined) WH.cfg.on = true;
 function whSave() { try { localStorage.setItem('hannuri-wheel', JSON.stringify(WH.cfg)); } catch (e) { } }
 function whPads() { try { return Array.from((navigator.getGamepads && navigator.getGamepads()) || []).filter(Boolean); } catch (e) { WH.blocked = true; return []; } }
 function whPick() { // the wheel: the saved one by name, else anything that looks like a wheel, else the first pad
@@ -6591,7 +6591,7 @@ function whPanel() {
     $('whSteerTxt').textContent = Math.round(r.deg) + '°'; $('whSteerBar').style.left = (50 + r.steer * 50) + '%';
     bar('whGasBar', r.gas || 0); bar('whBrkBar', r.brake || 0);
     $('whRaw').textContent = '축: ' + gp.axes.map((v, i) => i + '=' + v.toFixed(2)).join('  ') + '\n눌린 버튼: ' + (gp.buttons.map((x, i) => x && x.pressed ? i : -1).filter(i => i >= 0).join(', ') || '없음') + '\n버튼 연결: ' + (Object.entries(c.btn || {}).map(([k, i]) => WH_ACTS[k] + ' → ' + i).join(', ') || '없음'); }
-  $('whFfbTxt').textContent = WH.ffb ? '포스 피드백 켜짐' : WH.ffbMsg || '꺼짐';
+  $('whFfbTxt').textContent = WH.ffb ? '포스 피드백 켜짐 · ' + (WH.ffbName || '') + (WH.ffbErr ? ' · 오류 ' + WH.ffbErr + '번: ' + WH.ffbLast : WH.ffbOk ? ' · 힘 전달 중' : '') : WH.ffbMsg || '꺼짐';
 }
 if ($('whl')) {
   $('whClose').onclick = () => whOpen(false);
@@ -6615,20 +6615,40 @@ addEventListener('keydown', e => { // H opens the wheel setup (driving or design
 addEventListener('pagehide', () => ffbOff());
 addEventListener('gamepadconnected', () => { WH.seen = false; });
 // ---- force feedback ----
-function ffbSend(a) { const d = WH.ffb; if (!d || WH.ffbBusy) return false; WH.ffbBusy = true; d.sendReport(0, new Uint8Array(a)).catch(e => { WH.ffbErr = (WH.ffbErr || 0) + 1; if (WH.ffbErr > 20) { WH.ffb = null; WH.ffbMsg = '핸들이 힘 명령을 받지 않아요'; } }).finally(() => { WH.ffbBusy = false; }); return true; }
+// Logitech wheels that take the classic 7-byte force commands (G29, G27, G25, Driving Force GT/Pro/EX, G923 PlayStation)
+const FFB_PIDS = [0xc24f, 0xc260, 0xc294, 0xc298, 0xc299, 0xc29a, 0xc29b, 0xc29c, 0xc266, 0xc267];
+function ffbOut(d) { // the wheel's output report: its id and length, read from the device itself
+  for (const c of d.collections || []) for (const r of c.outputReports || []) { let bits = 0; for (const it of r.items || []) bits += (it.reportSize || 0) * (it.reportCount || 0); return { id: r.reportId || 0, len: bits ? Math.ceil(bits / 8) : 7 }; }
+  return null;
+}
+function ffbPkt(a) { const o = WH.ffbRep || { id: 0, len: 7 }, u = new Uint8Array(Math.max(o.len, 1)); for (let i = 0; i < u.length && i < a.length; i++) u[i] = a[i]; return u; }
+function ffbFail(e) { WH.ffbLast = e ? (e.name || 'Error') + (e.message ? ': ' + String(e.message).slice(0, 90) : '') : ''; }
+function ffbSend(a) { const d = WH.ffb; if (!d || WH.ffbBusy) return false; WH.ffbBusy = true; d.sendReport((WH.ffbRep || {}).id || 0, ffbPkt(a)).then(() => { WH.ffbErr = 0; WH.ffbOk = (WH.ffbOk || 0) + 1; }).catch(e => { ffbFail(e); WH.ffbErr = (WH.ffbErr || 0) + 1; if (WH.ffbErr > 20) { WH.ffb = null; WH.ffbMsg = '핸들이 힘 명령을 받지 않아요 (' + (WH.ffbLast || '알 수 없는 오류') + ')'; } }).finally(() => { WH.ffbBusy = false; }); return true; }
 function ffbQueue(list) { // a few setup commands in order
-  const d = WH.ffb; if (!d) return Promise.resolve(); let p = Promise.resolve(); for (const a of list) p = p.then(() => d.sendReport(0, new Uint8Array(a))).catch(() => { }); return p; }
+  const d = WH.ffb; if (!d) return Promise.resolve(); let p = Promise.resolve(); for (const a of list) p = p.then(() => d.sendReport((WH.ffbRep || {}).id || 0, ffbPkt(a))).catch(ffbFail); return p; }
+function ffbRank(x) { // the wheel itself first, never a Logitech mouse or keyboard
+  if (x.vendorId !== 0x046d || !ffbOut(x)) return -1;
+  if (FFB_PIDS.includes(x.productId)) return 3;
+  if (/wheel|racing|driving|g29|g27|g25|g923/i.test(x.productName || '')) return 2;
+  return (x.collections || []).some(c => c.usagePage === 1 && (c.usage === 4 || c.usage === 5)) ? 1 : -1;
+}
 async function ffbConnect(ask) {
   if (!navigator.hid) { WH.ffbMsg = '이 브라우저는 포스 피드백(WebHID)을 지원하지 않아요. 크롬이나 엣지에서 열어 주세요.'; return; }
   try {
-    let d = (await navigator.hid.getDevices()).find(x => x.vendorId === 0x046d);
-    if (!d && ask) [d] = await navigator.hid.requestDevice({ filters: [{ vendorId: 0x046d }] });
+    const best = list => list.filter(x => ffbRank(x) >= 0).sort((p, q) => ffbRank(q) - ffbRank(p))[0];
+    let d = best(await navigator.hid.getDevices());
+    if (!d && ask) {
+      const got = await navigator.hid.requestDevice({ filters: FFB_PIDS.map(p => ({ vendorId: 0x046d, productId: p })).concat([{ vendorId: 0x046d, usagePage: 1, usage: 4 }]) });
+      d = best(got);
+      if (!d && got.length) { WH.ffbMsg = '고른 장치(' + (got[0].productName || '로지텍 장치') + ')는 힘 명령을 받는 핸들이 아니에요. 목록에서 핸들을 골라 주세요.'; return; }
+    }
     if (!d) { if (ask) WH.ffbMsg = '핸들을 고르지 않았어요'; return; }
     if (!d.opened) await d.open();
-    WH.ffb = d; WH.ffbErr = 0; WH.ffbMsg = ''; WH.cfg.ffb = true; whSave();
+    WH.ffb = d; WH.ffbRep = ffbOut(d) || { id: 0, len: 7 }; WH.ffbErr = 0; WH.ffbOk = 0; WH.ffbLast = ''; WH.ffbMsg = ''; WH.cfg.ffb = true; whSave();
+    WH.ffbName = (d.productName || '로지텍 핸들') + ' (' + (d.productId || 0).toString(16) + ', ' + WH.ffbRep.len + '바이트' + (WH.ffbRep.id ? ', id ' + WH.ffbRep.id : '') + ')';
     const rg = WH.cfg.range; await ffbQueue([[0xf5, 0, 0, 0, 0, 0, 0], [0xf8, 0x81, rg & 0xff, rg >> 8, 0, 0, 0]]); // built-in centring off (the game makes its own), rotation range
     WH.ffbLvl = -1;
-  } catch (e) { WH.ffb = null; WH.ffbMsg = /security|policy|allowed/i.test(String(e && (e.name + e.message))) ? '이 화면에서는 브라우저가 막아요. GitHub 플레이 주소에서 열어 주세요.' : '연결하지 못했어요. 로지텍 G HUB를 끄고 다시 해 보세요.'; }
+  } catch (e) { ffbFail(e); WH.ffb = null; WH.ffbMsg = /security|policy|allowed/i.test(String(e && (e.name + e.message))) ? '이 화면에서는 브라우저가 막아요. GitHub 플레이 주소에서 열어 주세요.' : '연결하지 못했어요 (' + WH.ffbLast + '). 크롬을 다시 열고 해 보세요.'; }
 }
 function ffbOff() { // leave the wheel with its normal light centring
   if (!WH.ffb) return; ffbQueue([[0x13, 0, 0, 0, 0, 0, 0], [0xfe, 0x0d, 2, 2, 48, 0, 0], [0x14, 0, 0, 0, 0, 0, 0]]); WH.ffbLvl = -1;
@@ -6638,7 +6658,7 @@ function ffbForce(now, r, dt) { // -1..1, positive turns the wheel to the right
   if (now - (WH.testT || -1e9) < 500) return 0.6; // test button: a short pull to the right
   if (WH.open || !WH.cfg.on || DRV.mode !== 'drive') return 0; // setup screen or a menu: the wheel turns freely
   // self-centring: light when parked, heavier with speed; damping keeps it from oscillating
-  let f = -clamp(deg / 90, -1.5, 1.5) * (0.18 + 0.55 * sp) - vel * (0.0012 + 0.0016 * sp);
+  let f = -clamp(deg / 55, -1.4, 1.4) * (0.32 + 0.6 * sp) - clamp(vel * (0.0028 + 0.0024 * sp), -0.45, 0.45); // heavier: a real car's wheel is firm and gets firmer with speed
   // bumps: bridge joints and crashes kick the wheel
   if (WH.bump > 0.02) { f += (Math.random() - 0.5) * WH.bump * 1.2; WH.bump *= Math.exp(-dt * 14); }
   if (DRV.shake > 0.05) f += (Math.random() - 0.5) * DRV.shake * 1.5;
@@ -6648,6 +6668,7 @@ function ffbForce(now, r, dt) { // -1..1, positive turns the wheel to the right
 function ffbStep(dt, now, r) {
   if (!WH.ffb) return;
   let f = ffbForce(now, r, dt) * WH.cfg.ffbK; if (WH.cfg.ffbInv) f = -f;
+  if (Math.abs(f) > 0.008) f = Math.sign(f) * Math.min(1, 0.07 + Math.abs(f) * 0.93); // the motor ignores tiny forces, so lift them over its dead zone
   const lvl = clamp(Math.round(0x80 - f * 127), 0, 255); // the wheel's own sign: below 0x80 pulls one way, above the other ("방향 반대로" flips it)
   if (lvl === WH.ffbLvl && now - (WH.ffbT || 0) < 250) return;
   if (ffbSend(lvl === 0x80 ? [0x13, 0, 0, 0, 0, 0, 0] : [0x11, 0x08, lvl, 0x80, 0, 0, 0])) { WH.ffbLvl = lvl; WH.ffbT = now; }
