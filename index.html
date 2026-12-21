@@ -3904,7 +3904,7 @@ function buildTunnel(R, a, b) {
       // big green chevrons painted on the tiles, all pointing at the door (runner for people, car for vehicles); 국도 tunnels only have the lit door and signs
       if (nat) continue;
       if (modern) { // 최신형: one long green band each side, chevrons and ‘비상문 EXIT’ leading to the door from both ways
-        const LB = 9, GB = 3, l = xin + sd * 0.035, y0 = CURB + 0.65, y1 = y0 + LB * 180 / 1024;
+        const LB = 13, GB = 3.5, l = xin + sd * 0.035, y0 = CURB + 0.45, y1 = y0 + LB * 180 / 1024; /* about 2.3 m: the band fills most of the tiled wall */
         for (const dir of [1, -1]) for (let bi = 0; bi < 2; bi++) { const near = e.s - dir * (e.hl + 0.8 + bi * (LB + GB)), far = near - dir * LB, lo = Math.min(near, far), hi = Math.max(near, far), ca = Math.max(lo, sA + 4), cb = Math.min(hi, sB - 4); if (cb - ca < LB * 0.6) continue;
           const key = dir * sd > 0 ? 'tbandA' : 'tbandB', U = q => sd > 0 ? (q - lo) / (hi - lo) : (hi - q) / (hi - lo);
           for (let q = ca; q < cb - 0.01; q += 1.5) { const q2 = Math.min(cb, q + 1.5), A = at(q, l, 0), B2 = at(q2, l, 0);
