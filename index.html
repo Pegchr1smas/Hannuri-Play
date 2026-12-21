@@ -2598,7 +2598,7 @@ function noiseWall(R, F, a, b, sd, lat, y0, glassy, rows = 2) { // rows: panels 
   if (!glassy) sweep('nwBrown', F, [[L, y0, 0], [L, mid, 1]], 2);
   if (top > mid + 0.05) sweep('nwGlass', F, [[L, mid, 0], [L, top, 1]], 2);
   const bars = [y0]; for (let q = 1; q <= rows; q++) bars.push(y0 + q * RH - 0.08); for (const y of bars) sweep('nwFrame', F, [[L + sd * 0.03, y, 0], [L + sd * 0.03, y + 0.09, 1]], 4);
-  (G.nwAt = G.nwAt || []).push([R, (R.S[a] + R.S[b]) / 2, sd, glassy]);
+  (G.nwAt = G.nwAt || []).push([R, (R.S[a] + R.S[b]) / 2, sd, glassy, R.S[a], R.S[b]]); if (!glassy) (R.bankNW = R.bankNW || []).push([R.S[a], R.S[b], sd]); // signs keep clear of a bank wall
   const o = {}; for (let ss = Math.ceil(R.S[a] / 2) * 2; ss <= R.S[b]; ss += 2) { posAt(R, ss, L, o); ibox('nwPost', o.x, o.y + (y0 + top) / 2, o.z, 0.12, top - y0, 0.18, Math.atan2(o.fx, o.fz)); }
 }
 function roadsideRails(R, ga, gb, sd) {
@@ -2619,9 +2619,10 @@ function roadsideRails(R, ga, gb, sd) {
     for (const [q, dir] of [[a, -1], [b, 1]]) if (q > 0 && q < cls.length - 1) capEnd(R, R.S[ga + q], dir, sd, R.HW[ga + q] - 0.1, TB_UP, 0.155); }
   for (const [a, b] of runsOf(3)) sweepVar('railG', routeFrames(R, ga + a, ga + b), i => railShape(WBP, R.HW[ga + a + i] - 0.1, sd, TB_TOP), 4, true);
   { // a modern expressway on a high bank across flat ground gets a noise wall behind the rail (more often near villages)
+    const sbK = k => R.ST[k] === 0 && !R.rz[k] && urbanAt(R.X[k], R.Z[k]) > 0.1, sbNear = k => { for (let j = Math.max(0, k - 5); j <= Math.min(R.M - 1, k + 5); j++) if (sbK(j)) return true; return false; };
     const hs = []; for (let k = ga; k <= gb; k++) { posAt(R, R.S[k], sd * (R.HW[k] + 10), o); hs.push(R.Y[k] - sampleH(o.x / CELL, o.z / CELL)); }
-    let st = -1; for (let i = 0; i <= hs.length; i++) { const k = ga + i, on = i < hs.length && hs[i] > 3.8 && styleKAt(R, k) === 'modern'; if (on && st < 0) st = i; if (!on && st >= 0) { const a = ga + st, b = ga + i - 1; st = -1; if (R.S[b] - R.S[a] < 200) continue;
-      const m = (a + b) >> 1, hsh = ((R.r.id || 1) * 104729 + a * 17 + (sd > 0 ? 5 : 0)) % 100, urb = urbanAt(R.X[m], R.Z[m]); if (!(urb > 0.15 ? hsh < 70 : hsh < 8)) continue; // mostly where people live nearby
+    let st = -1; for (let i = 0; i <= hs.length; i++) { const k = ga + i, on = i < hs.length && hs[i] > 3.8 && styleKAt(R, k) === 'modern' && !sbNear(k); /* the tall town noise barrier (sbar) already stands there */ if (on && st < 0) st = i; if (!on && st >= 0) { const a = ga + st, b = ga + i - 1; st = -1; if (R.S[b] - R.S[a] < 200) continue;
+      const m = (a + b) >> 1, hsh = ((R.r.id || 1) * 104729 + a * 17 + (sd > 0 ? 5 : 0)) % 100, urb = urbanAt(R.X[m], R.Z[m]); if (!(urb > 0.04 ? hsh < 60 : hsh < 8)) continue; // mostly where people live nearby
       const a2 = Math.min(b, a + 3), b2 = Math.max(a2, b - 3); if (R.S[b2] - R.S[a2] > 60) noiseWall(R, routeFrames(R, a2, b2), a2, b2, sd, R.HW[a2] + 1.35, -0.1, false, hsh % 3 ? 2 : 1); } } }
   // posts every 4 m with a spacer behind each rail; a reflector on every fifth post
   let n = 0;
@@ -3383,12 +3384,12 @@ function cullSphere() { let n = 0, sx = 0, sy = 0, sz = 0; const P = [];
 function bucketTiles(B) { // split one bucket's triangles by the tile of their first corner
   const p = B.p, uv = B.uv, I = B.i, nv = p.length / 3, nt = I.length / 3;
   if (nt < 3000) return [B];
-  const tk = new Int32Array(nt), by = new Map(), TB = TILE * 2;
-  for (let t = 0; t < nt; t++) { const a = I[t * 3] * 3, k = Math.floor(p[a] / TB) * 4096 + Math.floor(p[a + 2] / TB); tk[t] = k; by.set(k, (by.get(k) || 0) + 1); }
+  const by = new Map(), TB = TILE * 2; // tile key -> its triangles, in order
+  for (let t = 0; t < nt; t++) { const a = I[t * 3] * 3, k = Math.floor(p[a] / TB) * 4096 + Math.floor(p[a + 2] / TB); let L = by.get(k); if (!L) by.set(k, L = []); L.push(t); }
   if (by.size === 1) return [B];
   const out = [], remap = new Int32Array(nv).fill(-1);
-  for (const k of by.keys()) { const T = { p: [], uv: [], i: [] }, used = [];
-    for (let t = 0; t < nt; t++) { if (tk[t] !== k) continue; for (let c = 0; c < 3; c++) { const v = I[t * 3 + c]; let q = remap[v]; if (q < 0) { q = remap[v] = T.p.length / 3; used.push(v); T.p.push(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]); T.uv.push(uv[v * 2], uv[v * 2 + 1]); } T.i.push(q); } }
+  for (const [k, L] of by) { const T = { p: [], uv: [], i: [] }, used = [];
+    for (const t of L) { for (let c = 0; c < 3; c++) { const v = I[t * 3 + c]; let q = remap[v]; if (q < 0) { q = remap[v] = T.p.length / 3; used.push(v); T.p.push(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]); T.uv.push(uv[v * 2], uv[v * 2 + 1]); } T.i.push(q); } }
     for (const v of used) remap[v] = -1; out.push(T); }
   return out;
 }
@@ -3618,6 +3619,7 @@ function finishBuckets(world) {
 }
 
 function buildRoute(R) {
+  R.bankNW = [];
   const r = R.r, M = R.M;
   // trim ends at tees so road doesn't overlap the other road
   let k0 = 0, k1 = M - 1;
@@ -3710,7 +3712,7 @@ function buildRoute(R) {
       for (const sd of [-1, 1]) sweep('deck', F, [[sd * (hw + 0.6), 0.02, 0], [sd * (hw + 0.6), -0.7, 0], [sd * (hw - 1.5), -2.6, 0], [sd * 1e-4, -2.6, 1], [sd * 1e-4, 0.02, 1]]);
       for (const sd of [-1, 1]) { sweep('concrete', F, [[sd * hw, 0, 0], [sd * hw, 1.0, 0], [sd * (hw + 0.55), 1.0, 1], [sd * (hw + 0.55), -0.6, 1]]); sweep('rail', F, [[sd * (hw + 0.25), 1.15, 0], [sd * (hw + 0.25), 1.35, 1]]); const o = {}; for (let ss = Math.ceil(R.S[a] / 3) * 3; ss <= R.S[b]; ss += 3) { posAt(R, ss, sd * (hw + 0.25), o); ibox('post', o.x, o.y + 1.1, o.z, 0.07, 0.25, 0.07); } }
       if (!R.nat && styleKAt(R, (a + b) >> 1) === 'modern' && R.S[b] - R.S[a] > 60) { // some new bridges carry a clear noise wall on the parapet (near villages, and now and then elsewhere)
-        const mid = (a + b) >> 1, hsh = ((R.r.id || 1) * 7919 + a * 31) % 100, urb = urbanAt(R.X[mid], R.Z[mid]); if (urb > 0.15 ? hsh < 55 : hsh < 6) for (const sd of [-1, 1]) noiseWall(R, F, a, b, sd, hw + 0.42, 1.0, true, hsh % 2 ? 1 : 2); } // only some bridges, mostly by towns; one or two panels high
+        const mid = (a + b) >> 1, hsh = ((R.r.id || 1) * 7919 + a * 31) % 100, urb = urbanAt(R.X[mid], R.Z[mid]); if (urb > 0.15 ? hsh < 70 : hsh < 35) for (const sd of [-1, 1]) noiseWall(R, F, a, b, sd, hw + 0.42, 1.0, true, urb > 0.15 && hsh % 3 === 0 ? 2 : 1); } // one panel high on many new bridges (two by towns now and then), never all of them // only some bridges, mostly by towns; one or two panels high
     }
     if (t === 1) buildTunnel(R, a, b);
   }
@@ -4150,7 +4152,8 @@ function buildFacilities(R) {
   const clearToll = (d, s) => { for (const T of R.tolls || []) if (T.sc !== null && Math.abs(s - T.sc) < TZ_L + 15) return T.sc - d * (TZ_L + 25); return s; }; // signs never stand inside a toll plaza
   // where a sound barrier runs (built-up areas), roadside signs stand inside it; on a bridge they sit on the parapet
   const sbarAt = s => { for (const u of [-25, 0, 25]) { const k = idxAt(R, clamp(s + u, 0, R.len))[0]; if (R.ST[k] === 0 && !R.rz[k] && urbanAt(R.X[k], R.Z[k]) > 0.12) return true; } return false; };
-  const foot = (s, L, w) => { const hw = hwAt(R, s), k = idxAt(R, s)[0]; if (R.ST[k] === 2) return { L: hw + 0.28, b: 1.0 }; if (sbarAt(s)) return { L: Math.min(L, hw + 0.95 - w / 2), b: 0 }; return { L, b: 0 }; };
+  const nwOn = (s, d) => (R.bankNW || []).some(([a, b, sd]) => (d === undefined || sd === d) && s > a - 30 && s < b + 30); // a noise wall on a high bank (roadsideRails)
+  const foot = (s, L, w) => { const hw = hwAt(R, s), k = idxAt(R, s)[0]; if (R.ST[k] === 2) return { L: hw + 0.28, b: 1.0 }; if (sbarAt(s) || nwOn(s)) return { L: Math.min(L, hw + 0.95 - w / 2), b: 0 }; return { L, b: 0 }; };
   const span = (s, d, l0, l1, step = 4) => { const out = [], n = Math.max(1, Math.ceil(Math.abs(l1 - l0) / step)); for (let i = 0; i <= n; i++) { const c = P(s, d * (l0 + (l1 - l0) * i / n), 0); out.push([c[0], c[2]]); } return out; };
   const SHIFT = [-80, 80, -160, 160, -240];
   const natO = (s, sign) => R.NZ ? { ...sign, o: { ...sign.o, nat: true, blue: nzAt(R, s) !== 1 } } : sign;
@@ -4160,7 +4163,7 @@ function buildFacilities(R) {
     const k = idxAt(R, s)[0]; if (R.ST[k] === 1) return;
     if (!re) { if (lastSign[d].some(q => Math.abs(q - s) < 140)) return; lastSign[d].push(s); }
     const hw = hwAt(R, s), nl = Math.max(lnAt(R, s), 1), gg = grpOpen();
-    const l0 = d * 0.9, l1 = d * (hw + (sbarAt(s) ? 1.65 : 1.2)), a = P(s, l0, 0), b = P(s, l1, 0);
+    const l0 = d * 0.9, l1 = d * (hw + (sbarAt(s) ? 1.65 : nwOn(s, d) ? 1.95 : 1.2)), a = P(s, l0, 0), b = P(s, l1, 0);
     ibox('steel', a[0], a[1] + 4, a[2], 0.45, 8, 0.45); ibox('steel', b[0], b[1] + 4, b[2], 0.45, 8, 0.45);
     ibeam('steel', [a[0], a[1] + 7.6, a[2]], [b[0], b[1] + 7.6, b[2]], 0.5);
     const c = P(s, d * (2.0 + nl * 1.8), 0), w = clamp(nl * 3.6 + 2.5, 8, 14);
@@ -4202,13 +4205,13 @@ function buildFacilities(R) {
   const lastPost = { 1: -1e9, '-1': -1e9 };
   const post = (d, s, sign, w, h, re) => {
     s = clearToll(d, s); sign = natO(s, sign); if (re) s += d * re; else if (Math.abs(s - lastPost[d]) < 140) s = lastPost[d] + d * 160; // two post signs never share a spot
-    const off = t => t < 20 || t > R.len - 20 || R.ST[idxAt(R, t)[0]] !== 0, bad = t => off(t) || (w > 1.8 && sbarAt(t)); // wide signs move to open ground
+    const off = t => t < 20 || t > R.len - 20 || R.ST[idxAt(R, t)[0]] !== 0, bad = t => off(t) || (w > 1.8 && (sbarAt(t) || nwOn(t))); // wide signs move to open ground
     const find = fn => { if (!fn(s)) return s; for (let u = 40; u <= 600; u += 40) for (const g of [1, -1]) if (!fn(s + g * d * u)) return s + g * d * u; return null; };
     let t = find(bad), mode = 0; if (t === null) { t = find(off); mode = 1; } if (t === null) { t = clamp(s, 20, R.len - 20); mode = R.ST[idxAt(R, t)[0]] === 2 ? 2 : -1; }
    
     if (mode < 0) return; s = t; lastPost[d] = s;
     // no open ground nearby: in a city the sign stands on the barrier line above the barrier, on a bridge on the parapet over the shoulder
-    const hw = hwAt(R, s), ft = mode === 1 ? { L: hw + 1.1, b: 3.95 } : mode === 2 ? { L: hw + 0.3, b: 1.0 } : foot(s, hw + 2.2, w), one = mode > 0 || w <= 3;
+    const hw = hwAt(R, s), ft = mode === 1 ? (sbarAt(s) ? { L: hw + 1.1, b: 3.95 } : { L: hw + 1.0, b: 1.5 }) : mode === 2 ? { L: hw + 0.3, b: 1.0 } : foot(s, hw + 2.2, w), one = mode > 0 || w <= 3;
     const c = P(s, d * ft.L, 0), gg = grpOpen();
     addSign({ ...sign, x: c[0], y: c[1] + ft.b + 2.2 + h / 2, z: c[2], nx: -c[3] * d, nz: -c[4] * d, w, h, pole: { b: c[1] + ft.b - 0.3, w: one ? 0.26 : 0.22, xs: one ? [0] : [-w * 0.3, w * 0.3] } });
     grpClose(gg, span(s, d, ft.L - w / 2, ft.L + w / 2), c[1], c[1] + ft.b + 2.2 + h, { R, tries: 5, again: i => post(d, s, sign, w, h, [80, 160, 240, 320, -80][i]) });
@@ -4244,7 +4247,7 @@ function buildFacilities(R) {
     for (let base = d > 0 ? 2600 : R.len - 3400; base > 0 && base < R.len; base += d * 6500) {
       let sc = null; for (let off = 0; off <= 1800; off += 100) if (free(base + d * off)) { sc = base + d * off; break; } if (sc === null) continue;
       const lim = limAt(R, sc), hw = hwAt(R, sc), nl = nlAt(R, sc), cam = { s: sc, d, lim }; R.cams.push(cam);
-      const gg = grpOpen(), pl = hw + (sbarAt(sc) ? 1.65 : 1.2);
+      const gg = grpOpen(), pl = hw + (sbarAt(sc) ? 1.65 : nwOn(sc, d) ? 1.95 : 1.2);
       const yaw = (() => { const o = posAt(R, sc, 0, {}); return Math.atan2(o.fx, o.fz); })();
       const pb = P(sc, d * pl, 0), top = 7.6; ibox('steel', pb[0], pb[1] + top / 2, pb[2], 0.32, top, 0.32);
       const pa = P(sc, d * 2.6, 0); ibeam('steel', [pb[0], pb[1] + 7.1, pb[2]], [pa[0], pb[1] + 7.1, pa[2]], 0.2);
@@ -4459,9 +4462,11 @@ function buildLocalRoads() {
   const net = { nodes: new Map(), edges: [] };
   const carve = G.carve || (() => { });
   const towns = MAP.places.map(p => ({ x: p.x * CELL, z: p.y * CELL, pop: p.pop, r: CELL * (1.2 + Math.sqrt(p.pop) / 6) }));
+  const TG = new Map(), TGC = 3000, tgk = (i, j) => i * 100000 + j; // towns by grid square, each in every square its reach touches
+  for (const t of towns) { const rr = t.r * 1.7; for (let i = Math.floor((t.x - rr) / TGC); i <= Math.floor((t.x + rr) / TGC); i++) for (let j = Math.floor((t.z - rr) / TGC); j <= Math.floor((t.z + rr) / TGC); j++) { const k = tgk(i, j); let a = TG.get(k); if (!a) TG.set(k, a = []); a.push(t); } }
   const lanesAt = (x, z, base) => {
     let n = base;
-    for (const t of towns) {
+    for (const t of TG.get(tgk(Math.floor(x / TGC), Math.floor(z / TGC))) || []) {
       const d = Math.hypot(x - t.x, z - t.z); if (d > t.r * 1.7) continue;
       const k = t.pop >= 500 ? (d < t.r * 0.6 ? 4 : d < t.r * 1.1 ? 3 : 2) : t.pop >= 200 ? (d < t.r * 0.8 ? 3 : d < t.r * 1.5 ? 2 : 1) : t.pop >= 40 ? (d < t.r * 1.3 ? 2 : 1) : (d < t.r * 0.9 ? 2 : 1);
       if (k > n) n = k;
