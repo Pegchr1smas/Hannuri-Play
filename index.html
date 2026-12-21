@@ -3710,9 +3710,10 @@ function buildRoute(R) {
     }
     if (t === 2) {
       for (const sd of [-1, 1]) sweep('deck', F, [[sd * (hw + 0.6), 0.02, 0], [sd * (hw + 0.6), -0.7, 0], [sd * (hw - 1.5), -2.6, 0], [sd * 1e-4, -2.6, 1], [sd * 1e-4, 0.02, 1]]);
-      for (const sd of [-1, 1]) { sweep('concrete', F, [[sd * hw, 0, 0], [sd * hw, 1.0, 0], [sd * (hw + 0.55), 1.0, 1], [sd * (hw + 0.55), -0.6, 1]]); sweep('rail', F, [[sd * (hw + 0.25), 1.15, 0], [sd * (hw + 0.25), 1.35, 1]]); const o = {}; for (let ss = Math.ceil(R.S[a] / 3) * 3; ss <= R.S[b]; ss += 3) { posAt(R, ss, sd * (hw + 0.25), o); ibox('post', o.x, o.y + 1.1, o.z, 0.07, 0.25, 0.07); } }
-      if (!R.nat && styleKAt(R, (a + b) >> 1) === 'modern' && R.S[b] - R.S[a] > 60) { // some new bridges carry a clear noise wall on the parapet (near villages, and now and then elsewhere)
-        const mid = (a + b) >> 1, hsh = ((R.r.id || 1) * 7919 + a * 31) % 100, urb = urbanAt(R.X[mid], R.Z[mid]); if (urb > 0.15 ? hsh < 70 : hsh < 35) for (const sd of [-1, 1]) noiseWall(R, F, a, b, sd, hw + 0.42, 1.0, true, urb > 0.15 && hsh % 3 === 0 ? 2 : 1); } // one panel high on many new bridges (two by towns now and then), never all of them // only some bridges, mostly by towns; one or two panels high
+      const bmid = (a + b) >> 1, bhsh = ((R.r.id || 1) * 7919 + a * 31) % 100, burb = urbanAt(R.X[bmid], R.Z[bmid]);
+      const bWall = !R.nat && styleKAt(R, bmid) === 'modern' && R.S[b] - R.S[a] > 60 && (burb > 0.15 ? bhsh < 70 : bhsh < 35); // some new bridges carry a clear noise wall on the parapet (near villages, and now and then elsewhere)
+      for (const sd of [-1, 1]) { sweep('concrete', F, [[sd * hw, 0, 0], [sd * hw, 1.0, 0], [sd * (hw + 0.55), 1.0, 1], [sd * (hw + 0.55), -0.6, 1]]); if (bWall) continue; /* the noise wall takes the place of the steel handrail */ sweep('rail', F, [[sd * (hw + 0.25), 1.15, 0], [sd * (hw + 0.25), 1.35, 1]]); const o = {}; for (let ss = Math.ceil(R.S[a] / 3) * 3; ss <= R.S[b]; ss += 3) { posAt(R, ss, sd * (hw + 0.25), o); ibox('post', o.x, o.y + 1.1, o.z, 0.07, 0.25, 0.07); } }
+      if (bWall) for (const sd of [-1, 1]) noiseWall(R, F, a, b, sd, hw + 0.42, 1.0, true, burb > 0.15 && bhsh % 3 === 0 ? 2 : 1); // one panel high on many new bridges (two by towns now and then), never all of them // only some bridges, mostly by towns; one or two panels high
     }
     if (t === 1) buildTunnel(R, a, b);
   }
