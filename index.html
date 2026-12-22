@@ -2355,13 +2355,30 @@ $('bReset').onclick = () => {
   $('rStart').onclick = () => { UI.proPts = null; UI.stroke = null; UI.preview = null; closeModal(); if (!seedStart()) { toast('경부고속도로를 놓지 못했어요'); return; } UI.seeded = false; recompute(); toast('경부고속도로만 남기고 처음으로 돌렸어요'); };
   $('rOk').onclick = () => { if (!NET.routes.length) { closeModal(); toast('지울 노선이 없어요'); return; } NET.routes = []; NET.jcTypes = {}; nextId = 1; UI.sel = null; UI.proPts = null; UI.stroke = null; UI.preview = null; closeModal(); recompute(); toast('설계를 모두 지웠어요'); };
 };
-$('bDrive').onclick = () => { const r = NET.routes.find(q => q.id === UI.sel) || NET.routes[0]; if (!r) { toast('먼저 고속도로를 하나 지어 주세요'); return; } askDirection(r); };
+$('bDrive').onclick = () => { const rq = resumeInfo(), r = NET.routes.find(q => q.id === UI.sel) || (rq && NET.routes.find(q => q.id === rq.rid)) || NET.routes[0]; if (!r) { toast('먼저 고속도로를 하나 지어 주세요'); return; } askDirection(r); };
 
+// choose direction and where to start: the route's start, any IC, JC or rest area on the way, or where you left off last time
+function startList(r, d) {
+  const L = [{ v: 'end', t: (d > 0 ? r.startName : r.endName) + ' 기점 (처음부터)' }], seen = new Set();
+  const ev = [...(r.icList || []).map(c => ({ i: c.i, t: c.name + (/IC|나들목/.test(c.name) ? '' : ' IC') })), ...(r.jcList || []).filter(j => !j.jc.shared).map(j => ({ i: j.i, t: j.jc.name })), ...(r.restList || []).map(c => ({ i: c.i, t: c.name }))];
+  ev.sort((a, b) => (a.i - b.i) * d);
+  for (const e of ev) { if (seen.has(e.t)) continue; seen.add(e.t); L.push({ v: 'i' + e.i, t: e.t + '에서 출발' }); }
+  return L;
+}
+function resumeInfo() { try { const q = JSON.parse(localStorage.getItem('hannuri_resume') || 'null'); if (q && NET.routes.some(r => r.id === q.rid)) return q; } catch (e) { } return null; }
 function askDirection(r) {
-  modal(`<h2>${esc(r.num)}번 ${esc(r.name)} 달리기</h2><p style="color:var(--dim);font-size:14px">어느 방향으로 달릴까요?</p>
-  <div class="btns"><button class="btn go" id="dA">${esc(r.startName)} → ${esc(r.endName)}</button><button class="btn go" id="dB">${esc(r.endName)} → ${esc(r.startName)}</button><button class="btn" id="dC">취소</button></div>`);
-  $('dA').onclick = () => { closeModal(); startDrive(r, 1); };
-  $('dB').onclick = () => { closeModal(); startDrive(r, -1); };
+  const q = resumeInfo(), qr = q && NET.routes.find(x => x.id === q.rid);
+  let d = 1;
+  modal(`<h2>${esc(r.num)}번 ${esc(r.name)} 달리기</h2>
+  ${qr ? `<div style="background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:10px;font-size:14px">지난번에 <b>${esc(qr.num)}번 ${esc(qr.name)}</b>${q.near ? ` ${esc(q.near)} 근처` : ''}에서 멈췄어요.<div class="btns" style="margin-top:7px"><button class="btn go" id="dR">이어 달리기</button></div></div>` : ''}
+  <label>방향</label><div class="seg" id="dDir" style="margin-bottom:8px"><button data-d="1" class="on">${esc(r.startName)} → ${esc(r.endName)}</button><button data-d="-1">${esc(r.endName)} → ${esc(r.startName)}</button></div>
+  <label>출발 지점</label><select id="dFrom"></select>
+  <div class="btns"><button class="btn go" id="dGo">출발</button><button class="btn" id="dC">취소</button></div>`);
+  const fill = () => { $('dFrom').innerHTML = startList(r, d).map(o => `<option value="${o.v}">${esc(o.t)}</option>`).join(''); };
+  fill();
+  $('dDir').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; d = +b.dataset.d; $('dDir').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); fill(); };
+  $('dGo').onclick = () => { const v = $('dFrom').value; closeModal(); startDrive(r, d, v && v[0] === 'i' ? { i: +v.slice(1) } : undefined); };
+  if ($('dR')) $('dR').onclick = () => { closeModal(); startDrive(qr, q.d, { s: q.s }, q.lane); };
   $('dC').onclick = closeModal;
 }
 function modal(html) { $('mcard').innerHTML = html; $('modal').hidden = false; }
@@ -2376,9 +2393,10 @@ function showHelp() {
 }
 
 // ---------- patch notes ----------
-const GAME_VER = 96;
+const GAME_VER = 97;
 const NOTES = [
-  ['12월 22일', 'v87~v96', [
+  ['12월 22일', 'v87~v97', [
+    '달리기 창에서 출발 지점(기점, IC, JC, 휴게소)을 고를 수 있어요. 창이 닫히거나 연결이 끊겨도 "이어 달리기"로 멈춘 곳 근처에서 다시 달려요',
     '튜토리얼과 패치노트가 게임 안에 들어왔어요 (도움말 → 튜토리얼 따라 하기, 위쪽 패치노트 버튼)',
     '와인딩 산길이 산비탈을 따라 붙어 가요. 교량으로 떠 있던 구간이 크게 줄었어요',
     '산을 넘는 일반도로가 계곡 위로 높이 뜨지 않아요 (가장 높은 교량 128 m → 25 m)',
@@ -6306,9 +6324,11 @@ function driveFail(e) { // something broke while building the drive: say so on t
 function enterRoute(r, d, sStart, lane) {
   const R = DRV.R3.get(r.id); DRV.R = R; DRV.d = d;
   R.lanesSpec = R.lanesSpec || lanesSpec(R);
+  let mid = false; // a start picked in the run window: at an IC, JC or rest area (just past it, on the main line) or where the last drive stopped
+  if (sStart && typeof sStart === 'object') { mid = true; sStart = sStart.i !== undefined ? R.S[kOf(R, sStart.i)] + d * 320 : sStart.s; }
   DRV.s = clamp(sStart !== undefined ? sStart : (d > 0 ? R.S[R.k0] + 40 : R.S[R.k1] - 40), R.S[R.k0] + 30, R.S[R.k1] - 30);
   { const nh = nlAt(R, DRV.s); DRV.lane = lane !== undefined ? Math.min(lane, nh - 1) : nh - 1; } DRV.lat = laneOff(R, DRV.lane); DRV.latT = DRV.lat; DRV.hd = 0; DRV.steer = 0;
-  if (sStart === undefined) DRV.v = 0;
+  if (sStart === undefined) DRV.v = 0; else if (mid) DRV.v = 70 / 3.6; // joining the main line mid-route: already rolling with the traffic
   DRV.plan = null; DRV.planX = undefined; DRV.trk = null; DRV.merging = false; DRV.exiting = false; DRV.mode = 'drive'; DRV.camInit = false; $('hudShield').style.visibility = '';
   DRV.t = DRV.t || 600;
   shieldCanvas($('hudShield'), r.num, r.cls === 'nat'); $('hudName').textContent = (r.cls === 'nat' ? '국도 ' + r.num + '호선 ' : r.num + '번 ') + r.name; $('hudDir').textContent = (d > 0 ? r.endName : r.startName) + ' 방향';
@@ -6854,6 +6874,9 @@ function hud(o) {
   { const md = [DRV.gmode === 'manual' ? `수동 ${DRV.gear || 1}단` : '', DRV.free ? '자유 주행' : ''].filter(Boolean).join(' · '), el = $('hudMode'); if (el && el.textContent !== md) { el.textContent = md; el.hidden = !md; } } // modes that change how the car drives are always on show
   if (DRV.gmode === 'manual' && SND.lim && DRV.mode === 'drive') { const now = performance.now(); DRV.limT = (DRV.limT || 0) + 0.4; if (DRV.limT > 1.1 && now - (DRV.limHint || -1e9) > 20000) { DRV.limHint = now; toast(`수동 ${DRV.gear || 1}단 최고 속도예요 · X로 기어 올리기 (G: 자동 기어)`); } } else DRV.limT = 0;
   const ne = DRV.trk ? [] : nextEvents(R).slice(0, 3);
+  if (!DRV.trk && DRV.mode === 'drive' && performance.now() - (DRV.resT || 0) > 4000) { DRV.resT = performance.now(); // remember where you are, so a closed tab or a lost connection can carry on from here
+    let near = ''; for (const e of R.ev || []) if ((e.s - DRV.s) * DRV.d <= 0) near = e.name;
+    try { localStorage.setItem('hannuri_resume', JSON.stringify({ rid: R.r.id, d: DRV.d, s: Math.round(DRV.s), lane: DRV.lane, near })); } catch (e) { } }
   const end = DRV.d > 0 ? R.len - DRV.s : DRV.s; DRV.hudNe = ne; DRV.hudEnd = end;
   { // speed cameras ahead: a row on the route panel; driving past one faster than its limit flashes 과속! (no fine, no slowing down)
     DRV.camRow = ''; const now = performance.now();
