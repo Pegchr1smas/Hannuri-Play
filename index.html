@@ -3810,6 +3810,11 @@ function buildRoute(R) {
     else for (const sh of roadShape(hw)) sweep(rkey(t, a) + nl, F, sh, 20);
     const nz = R.NZ && t !== 1 ? R.NZ[a] : -1;
     if (nz === 0) natMedianRail(R, a, b); // 일반 구간: a low steel guardrail median with gaps at the crossings
+    if (R.NZ && t !== 1 && nz !== 1 && R.SEP) { // 국도 where the two carriageways have parted (by a twin tunnel): no shared median any more, so each
+      // carriageway gets its own concrete barrier on its inner edge (on a bridge that's the inner parapet of its own deck)
+      let st = -1; for (let k = a; k <= b; k++) { const on = R.SEP[k] > 0.5; if (on && st < 0) st = k; if ((!on || k === b) && st >= 0) { const e = on ? k : k - 1;
+        if (e > st) { const Fs = routeFrames(R, st, e); for (const sd of [-1, 1]) sweep('concrete', Fs, [[sd * 0.3, 0.02, 0], [sd * 0.23, 0.08, 0.1], [sd * 0.2, 0.33, 0.25], [sd * 0.08, 0.81, 0.45], [sd * 1e-4, 0.81, 0.5], [sd * 1e-4, 0.0, 0.55]]); }
+        st = -1; } } }
     if (nz !== 0 && !(nz >= 2)) { // expressways and 자동차전용 국도: tall concrete barrier (산길 and 와인딩 have only paint)
     // modern tall concrete median barrier with a coloured delineation band
     // (built as two halves: where the carriageways part, each keeps its own barrier with a plain back face)
@@ -3870,7 +3875,7 @@ function buildRoute(R) {
 }
 // 국도 일반 구간: a low W-beam guardrail on short posts down the middle of the painted median, open at each crossing
 function natMedianRail(R, a, b) {
-  const gap = k => R.xs.some(X => Math.abs(R.S[k] - X.s) < 34) || R.ST[k] !== 0;
+  const gap = k => R.xs.some(X => Math.abs(R.S[k] - X.s) < 34) || R.ST[k] !== 0 || (R.SEP && R.SEP[k] > 0.5); // where the carriageways part, each has its own barrier instead
   let st = -1;
   for (let k = a; k <= b; k++) {
     const on = !gap(k); if (on && st < 0) st = k;
