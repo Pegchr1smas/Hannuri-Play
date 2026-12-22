@@ -913,12 +913,14 @@ function shapeRoute(raw, routes, opt = {}) {
 }
 function finishGeom(P, ring, maxR) {
   P = filletPath(P, ring, maxR);
-  P = resample(P, 0.5); P = chaikin(P, 1); // softens the joins between straights and curves
+  if (maxR) { P = resample(P, 0.2); P = chaikin(P, 3); } // a winding road: round every bend right through, no kinks where a curve meets the next
+  else { P = resample(P, 0.5); P = chaikin(P, 1); } // softens the joins between straights and curves
   if (ring) P[P.length - 1] = P[0].slice();
   P = resample(P, DS);
   if (ring) P[P.length - 1] = P[0].slice();
   if (P.length < 8) return null;
-  return P.map(p => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]);
+  const q = maxR ? 1000 : 100; // a winding road keeps its points to 25 cm, so tight bends stay smooth
+  return P.map(p => [Math.round(p[0] * q) / q, Math.round(p[1] * q) / q]);
 }
 // 와인딩 산길: a 국도 that climbs a mountain the old way, in switchbacks. A least-cost path on a fine grid that also
 // remembers which way it is heading, so each change of direction costs a little: climbing faster than the grade limit
@@ -926,11 +928,12 @@ function finishGeom(P, ring, maxR) {
 // band about 750 m either side of the line that was drawn. Long lines are done in pieces of about 7 km.
 const WIND_R = 1.3; // the widest curve on a winding road: ~325 m (hairpins come out much tighter)
 function windAlign(V, sp, keep) {
-  const RES = 0.5, corr = sp.corr || 3, gmax = sp.g * 0.75, pad = corr + 2, PIECE = 28, KP = 4000, KL = 60; // climbing past ~7 % costs a lot
+  const RES = 0.75, corr = sp.corr || 3, gmax = sp.g * 0.75, pad = corr + 2, PIECE = 28, KP = 4000, KL = 60; // climbing past ~7 % costs a lot
   const MV = []; for (const [a, b] of [[1, 0], [1, 1], [2, 1]]) for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) for (const [dx, dy] of [[a * sx, b * sy], [b * sx, a * sy]]) if (!MV.some(m => m[0] === dx && m[1] === dy)) MV.push([dx, dy, Math.hypot(dx, dy) * RES]);
   const ND = MV.length, ang = MV.map(m => Math.atan2(m[1], m[0])), TC = 0.35, tcost = new Float32Array(ND * ND);
-  for (let a = 0; a < ND; a++) for (let b = 0; b < ND; b++) { let d = Math.abs(ang[a] - ang[b]); if (d > Math.PI) d = 2 * Math.PI - d; tcost[a * ND + b] = d < 0.01 ? 0 : d > 2.4 ? 1e9 : TC * (0.25 + d); }
+  for (let a = 0; a < ND; a++) for (let b = 0; b < ND; b++) { let d = Math.abs(ang[a] - ang[b]); if (d > Math.PI) d = 2 * Math.PI - d; tcost[a * ND + b] = d < 0.01 ? 0 : d > 1.65 ? 1e9 : TC * (0.25 + d); }
   // one piece: from A to B, guided by the drawn polyline G
+  let lastD = -1; // the heading the previous piece ended on: the next one carries on from it (no sharp turn where pieces meet)
   const piece = (A0, B0, Gd) => {
     let x0 = Math.min(A0[0], B0[0]), y0 = Math.min(A0[1], B0[1]), x1 = Math.max(A0[0], B0[0]), y1 = Math.max(A0[1], B0[1]); for (const p of Gd) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
     x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
@@ -946,7 +949,7 @@ function windAlign(V, sp, keep) {
     const hpop = () => { const top = HV[0], lk = HK.pop(), lv = HV.pop(), n = HK.length; if (n) { let i = 0; while (true) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && HK[c + 1] < HK[c]) c++; if (HK[c] >= lk) break; HK[i] = HK[c]; HV[i] = HV[c]; i = c; } HK[i] = lk; HV[i] = lv; } return top; };
     const A = node(A0), B = node(B0); if (A === B) return null;
     const bx = B % nx, by = (B / nx) | 0, hz = v => Math.hypot(v % nx - bx, ((v / nx) | 0) - by) * RES;
-    for (let d = 0; d < ND; d++) { dist[A * ND + d] = 0; hpush(hz(A), A * ND + d); }
+    for (let d = 0; d < ND; d++) { const c0 = lastD < 0 ? 0 : tcost[lastD * ND + d]; if (c0 >= 1e9) continue; dist[A * ND + d] = c0; hpush(c0 + hz(A), A * ND + d); }
     let end = -1;
     while (HK.length) { const st = hpop(); if (done[st]) continue; done[st] = 1; const u = (st / ND) | 0, du = st % ND; if (u === B) { end = st; break; } const ux = u % nx, uy = (u / nx) | 0;
       for (let d = 0; d < ND; d++) { const tc = tcost[du * ND + d]; if (tc >= 1e9) continue; const m = MV[d], qx = ux + m[0], qy = uy + m[1]; if (qx < 0 || qy < 0 || qx >= nx || qy >= ny) continue; const q = qy * nx + qx; if (pen[q] >= 1e9) continue;
@@ -954,6 +957,7 @@ function windAlign(V, sp, keep) {
         const c = dist[st] + L * (1 + (pen[u] + pen[q]) * 0.5 + KP * over * over + KL * over + 3 * gr) + tc, qs = q * ND + d;
         if (c < dist[qs]) { dist[qs] = c; prev[qs] = st; hpush(c + hz(q), qs); } } }
     if (end < 0) return null;
+    lastD = end % ND;
     const out = []; let ld = -1; for (let st = end; st >= 0; st = prev[st]) { const v = (st / ND) | 0, d = st % ND; if (d !== ld || prev[st] < 0) out.push([x0 + (v % nx) * RES, y0 + ((v / nx) | 0) * RES]); ld = d; }
     out.reverse(); out[0] = A0.slice(); out[out.length - 1] = B0.slice(); return out;
   };
@@ -967,9 +971,17 @@ function windAlign(V, sp, keep) {
     for (let q = 0; q < np; q++) {
       const t0 = ta + (tb - ta) * q / np, t1 = ta + (tb - ta) * (q + 1) / np, g = sub(t0, t1), a = out[out.length - 1], b = q === np - 1 ? V[keep[k + 1]].slice() : g[g.length - 1];
       const seg = tb - ta < 2 ? null : piece(a, b, g);
-      if (!seg || seg.length < 2) { out.push(b); continue; }
+      if (!seg || seg.length < 2) { out.push(b); lastD = -1; continue; }
       for (let i = 1; i < seg.length; i++) out.push(seg[i]);
     }
+  }
+  // the search may loop over its own path (a spiral to gain height): cut any loop out where the line crosses itself
+  for (let guard = 0; guard < 40; guard++) {
+    let hit = null;
+    for (let i = 0; i < out.length - 1 && !hit; i++) for (let j = out.length - 2; j >= i + 2; j--) { const x = segInter(out[i], out[i + 1], out[j], out[j + 1]); if (x) { hit = [i, j, x]; break; } }
+    if (!hit) break;
+    const [i, j, x] = hit, a = out[i], b = out[i + 1], p = [a[0] + (b[0] - a[0]) * x[0], a[1] + (b[1] - a[1]) * x[0]];
+    out.splice(i + 1, j - i, p);
   }
   return out;
 }
@@ -2431,12 +2443,13 @@ function denoise(P0) {
   return P;
 }
 function route3D(r) {
-  const n = r.n, M = (n - 1) * SUB + 1, P = denoise(r.pts), h = r.h;
+  const n = r.n, sub = r.cls === 'nat' && styleArr(r, n).includes('wind') ? 10 : SUB, // 와인딩 roads get twice the points (a 6 m step), so tight bends stay round
+    M = (n - 1) * sub + 1, P = denoise(r.pts), h = r.h;
   const X = new Float32Array(M), Y = new Float32Array(M), Z = new Float32Array(M), FX = new Float32Array(M), FZ = new Float32Array(M), S = new Float64Array(M), ST = new Uint8Array(M);
   for (let i = 0; i < n - 1; i++) {
     const a = Math.max(0, i - 1), b = i, c = i + 1, d = Math.min(n - 1, i + 2);
-    for (let k = 0; k < SUB; k++) {
-      const t = k / SUB, m = i * SUB + k;
+    for (let k = 0; k < sub; k++) {
+      const t = k / sub, m = i * sub + k;
       X[m] = catm(P[a][0], P[b][0], P[c][0], P[d][0], t) * CELL; Z[m] = catm(P[a][1], P[b][1], P[c][1], P[d][1], t) * CELL;
       Y[m] = catm(h[a], h[b], h[c], h[d], t);
     }
@@ -2446,25 +2459,25 @@ function route3D(r) {
     const a = Math.max(0, m - 1), b = Math.min(M - 1, m + 1);
     let fx = X[b] - X[a], fz = Z[b] - Z[a]; const l = Math.hypot(fx, fz) || 1; FX[m] = fx / l; FZ[m] = fz / l;
     if (m) S[m] = S[m - 1] + Math.hypot(X[m] - X[m - 1], Z[m] - Z[m - 1], Y[m] - Y[m - 1]);
-    ST[m] = STC[r.st[clamp(Math.round(m / SUB), 0, n - 1)]];
+    ST[m] = STC[r.st[clamp(Math.round(m / sub), 0, n - 1)]];
   }
   // lanes per direction along the road: zones from the design, with a ~240 m taper where a lane is added or dropped
   const LN = new Float32Array(M), HW = new Float32Array(M), lnI = i => (r.ln ? r.ln[clamp(i, 0, n - 1)] : r.lanes) / 2;
-  for (let m = 0; m < M; m++) LN[m] = lnI(Math.floor(m / SUB + 0.5));
+  for (let m = 0; m < M; m++) LN[m] = lnI(Math.floor(m / sub + 0.5));
   const lch = [];
-  for (const c of r.laneCh || []) { const sc = (S[clamp(c * SUB - (SUB >> 1), 0, M - 1)] + S[clamp(c * SUB - (SUB >> 1) - 1, 0, M - 1)]) / 2, a0 = lnI(c - 1), b0 = lnI(c);
+  for (const c of r.laneCh || []) { const sc = (S[clamp(c * sub - (sub >> 1), 0, M - 1)] + S[clamp(c * sub - (sub >> 1) - 1, 0, M - 1)]) / 2, a0 = lnI(c - 1), b0 = lnI(c);
     const L = Math.max(TAPER, Math.abs(b0 - a0) * TAPER_LANE); // ~1:55 per lane, so the edge line drifts in or out gently
     for (let m = 0; m < M; m++) { const d = S[m] - sc; if (Math.abs(d) <= L / 2) LN[m] = a0 + (b0 - a0) * sstep(-L / 2, L / 2, d); }
     lch.push({ sc, a0, b0, L }); }
   for (let m = 0; m < M; m++) HW[m] = 2.0 + LN[m] * 3.6 + 3.0;
   let nl = 1; for (let m = 0; m < M; m++) nl = Math.max(nl, LN[m]);
   const hw = 2.0 + nl * 3.6 + 3.0;
-  const R = { r, M, X, Y, Z, FX, FZ, S, ST, len: S[M - 1], nl, hw, LN, HW, lch, nat: r.cls === 'nat' };
-  if (R.nat && r.nz) { R.NZ = new Uint8Array(M); for (let m = 0; m < M; m++) R.NZ[m] = r.nz[clamp(Math.round(m / SUB), 0, n - 1)]; }
+  const R = { r, sub, M, X, Y, Z, FX, FZ, S, ST, len: S[M - 1], nl, hw, LN, HW, lch, nat: r.cls === 'nat' };
+  if (R.nat && r.nz) { R.NZ = new Uint8Array(M); for (let m = 0; m < M; m++) R.NZ[m] = r.nz[clamp(Math.round(m / sub), 0, n - 1)]; }
   // f' profile for traffic
   const vc = r.vc || new Float32Array(n);
   const GF = new Float64Array(M);
-  for (let m = 1; m < M; m++) { const x = vc[clamp(Math.round(m / SUB), 0, n - 1)]; const f = Math.max(0.18, 1 / (1 + 0.15 * x * x * x * x)) * (R.NZ ? NZ_LIM[R.NZ[m]] / 100 : 1); GF[m] = GF[m - 1] + (S[m] - S[m - 1]) / f; }
+  for (let m = 1; m < M; m++) { const x = vc[clamp(Math.round(m / sub), 0, n - 1)]; const f = Math.max(0.18, 1 / (1 + 0.15 * x * x * x * x)) * (R.NZ ? NZ_LIM[R.NZ[m]] / 100 : 1); GF[m] = GF[m - 1] + (S[m] - S[m - 1]) / f; }
   R.GF = GF;
   let avg = 0; for (const x of vc) avg += x; avg /= n; R.vcAvg = avg;
   computeSep(R);
@@ -2514,7 +2527,7 @@ function sepAt(R, s) { if (!R.SEP) return 0; const [k, t] = idxAt(R, s); return 
 const sgn0 = l => l > 0 ? 1 : l < 0 ? -1 : 0;
 function latK(R, k, l) { return R.SEP ? l + sgn0(l) * R.SEP[k] : l; } // lateral offset with the carriageway separation added
 function PK(R, k, l, dy = 0) { const m = latK(R, k, l); return [R.X[k] - R.FZ[k] * m, R.Y[k] + dy, R.Z[k] + R.FX[k] * m]; }
-const kOf = (R, i) => clamp(i * SUB, 0, R.M - 1);
+const kOf = (R, i) => clamp(i * (R.sub || SUB), 0, R.M - 1);
 function idxAt(R, s) { const S = R.S; let lo = 0, hi = R.M - 1; if (s <= 0) return [0, 0]; if (s >= S[hi]) return [hi - 1, 1]; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= s) lo = m; else hi = m; } return [lo, (s - S[lo]) / (S[lo + 1] - S[lo] || 1)]; }
 function posAt(R, s, lat, o) {
   const [k, t] = idxAt(R, s);
@@ -2681,13 +2694,17 @@ function noiseWall(R, F, a, b, sd, lat, y0, glassy, rows = 2) { // rows: panels 
 }
 function roadsideRails(R, ga, gb, sd) {
   const ex = !R.nat, o = {};
-  if (!ex) { // 국도: the plain W-beam as before
-    sweepVar('rail', routeFrames(R, ga, gb), i => wbShape(R.HW[ga + i] - 0.1, sd), 4, true);
-    let n = 0; for (let ss = Math.ceil(R.S[ga] / WB_STEP) * WB_STEP; ss <= R.S[gb]; ss += WB_STEP) { posAt(R, ss, sd * (hwAt(R, ss) - 0.1), o); wbPost(o.x, o.y, o.z, o.fx, o.fz, sd, n++ % 5 === 0 ? 'refW' : null); }
-    return;
-  }
+  // 국도 in the plain (일반, 자동차전용) keep the plain W-beam where the ground is near the road; on a fill they get the taller
+  // rails like an expressway, and in the mountains (산길, 와인딩) at least the thrie beam with the W-beam above it
+  const mtn = k => R.NZ && R.NZ[k] >= 2;
+  if (!ex) { let tall = false; for (let k = ga; k <= gb && !tall; k++) { posAt(R, R.S[k], sd * (R.HW[k] + 10), o); if (mtn(k) || R.Y[k] - sampleH(o.x / CELL, o.z / CELL) > 2.5) tall = true; }
+    if (!tall) {
+      sweepVar('rail', routeFrames(R, ga, gb), i => wbShape(R.HW[ga + i] - 0.1, sd), 4, true);
+      let n = 0; for (let ss = Math.ceil(R.S[ga] / WB_STEP) * WB_STEP; ss <= R.S[gb]; ss += WB_STEP) { posAt(R, ss, sd * (hwAt(R, ss) - 0.1), o); wbPost(o.x, o.y, o.z, o.fx, o.fz, sd, n++ % 5 === 0 ? 'refW' : null); }
+      return;
+    } }
   // how high the road stands above the natural ground just beyond its side slope, held over about 40 m either way
-  const raw = []; for (let k = ga; k <= gb; k++) { posAt(R, R.S[k], sd * (R.HW[k] + 10), o); const h = R.Y[k] - sampleH(o.x / CELL, o.z / CELL); raw.push(h > 7 ? 3 : h > 2.5 ? 2 : 1); }
+  const raw = []; for (let k = ga; k <= gb; k++) { posAt(R, R.S[k], sd * (R.HW[k] + 10), o); const h = R.Y[k] - sampleH(o.x / CELL, o.z / CELL); raw.push(Math.max(h > 7 ? 3 : h > 2.5 ? 2 : 1, mtn(k) ? 2 : 1)); }
   const cls = raw.map((_, i) => { let m = 1; for (let j = Math.max(0, i - 3); j <= Math.min(raw.length - 1, i + 3); j++) m = Math.max(m, raw[j]); return m; });
   const clsAt = ss => cls[clamp(Math.round((idxAt(R, ss)[0] + idxAt(R, ss)[1]) - ga), 0, cls.length - 1)];
   const F = routeFrames(R, ga, gb), face = i => R.HW[ga + i] - 0.1;
@@ -2696,7 +2713,7 @@ function roadsideRails(R, ga, gb, sd) {
   for (const [a, b] of runsOf(2)) { sweepVar('rail', routeFrames(R, ga + a, ga + b), i => railShape(WBP, R.HW[ga + a + i] - 0.1, sd, TB_UP), 4, true);
     for (const [q, dir] of [[a, -1], [b, 1]]) if (q > 0 && q < cls.length - 1) capEnd(R, R.S[ga + q], dir, sd, R.HW[ga + q] - 0.1, TB_UP, 0.155); }
   for (const [a, b] of runsOf(3)) sweepVar('railG', routeFrames(R, ga + a, ga + b), i => railShape(WBP, R.HW[ga + a + i] - 0.1, sd, TB_TOP), 4, true);
-  { // a modern expressway on a high bank across flat ground gets a noise wall behind the rail (more often near villages)
+  if (ex) { // a modern expressway on a high bank across flat ground gets a noise wall behind the rail (more often near villages)
     const sbK = k => sbarK(R, k) || (R.ST[k] === 0 && !R.rz[k] && urbanAt(R.X[k], R.Z[k]) > 0.1), sbNear = k => { for (let j = Math.max(0, k - 5); j <= Math.min(R.M - 1, k + 5); j++) if (sbK(j)) return true; return false; };
     const hs = []; for (let k = ga; k <= gb; k++) { posAt(R, R.S[k], sd * (R.HW[k] + 10), o); hs.push(R.Y[k] - sampleH(o.x / CELL, o.z / CELL)); }
     let st = -1; for (let i = 0; i <= hs.length; i++) { const k = ga + i, on = i < hs.length && hs[i] > 3.8 && styleKAt(R, k) === 'modern' && !sbNear(k); /* the tall town noise barrier (sbar) already stands there */ if (on && st < 0) st = i; if (!on && st >= 0) { const a = ga + st, b = ga + i - 1; st = -1; if (R.S[b] - R.S[a] < 200) continue;
@@ -3965,7 +3982,7 @@ function cutBuild(R, a, b, sd, hc, ga) {
     if (q % 5 === 2) { const p2 = posAt(R, ss, sd * (hw + 4.0), {}); ibeam('gal', [o.x, o.y + 3.0, o.z], [p2.x, p2.y + 0.4, p2.z], 0.1); } }
   (G.cutAt = G.cutAt || []).push([R, R.S[a], R.S[b], sd]);
 }
-function styleKAt(R, k) { if (!R.stA) R.stA = R.r && R.r.pts ? styleArr(R.r, R.r.pts.length) : []; return R.stA.length ? R.stA[clamp(Math.round(k / SUB), 0, R.stA.length - 1)] : 'hybrid'; }
+function styleKAt(R, k) { if (!R.stA) R.stA = R.r && R.r.pts ? styleArr(R.r, R.r.pts.length) : []; return R.stA.length ? R.stA[clamp(Math.round(k / (R.sub || SUB)), 0, R.stA.length - 1)] : 'hybrid'; }
 function urbanAt(x, z) { const i = clamp(Math.round(x / CELL), 0, W - 1), j = clamp(Math.round(z / CELL), 0, H - 1); return MAP.urban[j * W + i]; }
 function buildRoadside(R) {
   const M = R.M, ev = evList(R);
@@ -4351,13 +4368,14 @@ function buildFacilities(R) {
     const k = idxAt(R, s)[0]; if (R.ST[k] === 1) return;
     if (!re) { if (lastSign[d].some(q => Math.abs(q - s) < 140)) return; lastSign[d].push(s); }
     const hw = hwAt(R, s), nl = Math.max(lnAt(R, s), 1), gg = grpOpen();
-    const l0 = d * 0.9, l1 = d * (hw + (sbarAt(s) ? 1.65 : nwOn(s, d) ? 1.95 : 1.2)), a = P(s, l0, 0), b = P(s, l1, 0);
+    // a 국도 with only paint or a low rail down the middle: the gantry spans the whole road, legs on both outer edges (nothing stands on the centre line)
+    const all = R.NZ && nzAt(R, s) !== 1, l0 = all ? -d * (hw + 1.2) : d * 0.9, l1 = d * (hw + (sbarAt(s) ? 1.65 : nwOn(s, d) ? 1.95 : 1.2)), a = P(s, l0, 0), b = P(s, l1, 0);
     ibox('steel', a[0], a[1] + 4, a[2], 0.45, 8, 0.45); ibox('steel', b[0], b[1] + 4, b[2], 0.45, 8, 0.45);
     ibeam('steel', [a[0], a[1] + 7.6, a[2]], [b[0], b[1] + 7.6, b[2]], 0.5);
     const c = P(s, d * (2.0 + nl * 1.8), 0), w = clamp(nl * 3.6 + 2.5, 8, 14);
     const h = (sign.kind === 'ic' || sign.kind === 'jc') ? w * 0.42 : w * 0.34;
     addSign({ ...sign, x: c[0] - c[3] * d * 0.4, y: c[1] + 7.6 + 0.2, z: c[2] - c[4] * d * 0.4, nx: -c[3] * d, nz: -c[4] * d, w, h });
-    grpClose(gg, span(s, d, 0.9, Math.abs(l1) + 0.3), a[1], a[1] + 8 + h / 2, { R, tries: SHIFT.length, again: i => gantry(d, s + d * SHIFT[i], sign, true) });
+    grpClose(gg, span(s, d, all ? -(hw + 1.5) : 0.9, Math.abs(l1) + 0.3), a[1], a[1] + 8 + h / 2, { R, tries: SHIFT.length, again: i => gantry(d, s + d * SHIFT[i], sign, true) });
   };
   // cantilever: one tall pole on the shoulder with two arms reaching over the road, sign hung from them (like the 서밀양 photos)
   const CANT = [{ dl: 7 }, { du: -80 }, { du: 80 }, { du: -160 }, { du: 160 }, { du: -80, dl: 7 }];
@@ -5081,6 +5099,8 @@ function steerFree(hd, steer, v, kap, wmax, dt, lim) {
   hd += (DRV.yr - kap * v * Math.cos(hd)) * dt;
   return clamp(hd, -lim, lim);
 }
+// free driving on keys: how far a held key turns the wheel. Slow (hairpins, junctions) nearly full lock; at motorway speed about half, so it doesn't twitch
+const freeKey = v => clamp(1.05 - (v - 8) * 0.018, 0.45, 1);
 function setFree(on) { DRV.free = on; DRV.yr = 0; try { localStorage.setItem('hannuri-free', on ? 'on' : 'off'); } catch (e) { } if ($('whFree')) $('whFree').checked = on; toast(on ? '자유 주행: 핸들을 놓으면 곧장 가요 (F로 끄기)' : '보조 주행: 차가 도로 방향을 따라가요 (F로 자유 주행)'); }
 DRV.free = (() => { try { return localStorage.getItem('hannuri-free') === 'on'; } catch (e) { return false; } })();
 function trackStep(dt, now, P, k) {
@@ -5088,7 +5108,7 @@ function trackStep(dt, now, P, k) {
   DRV.offer = null;
   let want = 0; if (k.ArrowLeft || k.a || k.A || k['ㅁ']) want -= 1; if (k.ArrowRight || k.d || k.D || k['ㅇ']) want += 1;
   if (want === 0 && DRV.ax && DRV.ax.hasSteer) { DRV.steer += (DRV.ax.steer - DRV.steer) * Math.min(1, dt * 30); if (Math.abs(DRV.ax.steer) > 0.04) want = Math.sign(DRV.ax.steer); } else {
-  const wk = DRV.free ? want * 0.45 : want, rate = want === 0 || want * DRV.steer < 0 ? 5 : DRV.free ? 1.4 : 2.6; DRV.steer = clamp(DRV.steer + clamp(wk - DRV.steer, -rate * dt, rate * dt), -1, 1); /* free driving on keys: a gentler wheel */ }
+  const wk = DRV.free ? want * freeKey(DRV.v) : want, rate = want === 0 || want * DRV.steer < 0 ? 5 : DRV.free ? 2.2 : 2.6; DRV.steer = clamp(DRV.steer + clamp(wk - DRV.steer, -rate * dt, rate * dt), -1, 1); /* free driving on keys: a gentler wheel */ }
   const wmax = Math.min(0.85, P.grip / Math.max(v, 3)) * Math.min(1, v / 2.5);
   const [kk] = idxAt(T, DRV.ts), k2 = Math.min(T.M - 1, kk + 1), dS = (T.S[k2] - T.S[kk]) || 1;
   const kap = (-(T.FX[k2] - T.FX[kk]) * T.FZ[kk] + (T.FZ[k2] - T.FZ[kk]) * T.FX[kk]) / dS;
@@ -6043,7 +6063,7 @@ function lanesSpec(R) { // per direction & lane: base speed m/s, headway s
 // the player are simulated one by one: they follow the car ahead (IDM), pass on the left where there is room, return to the
 // right afterwards, and fast drivers (150-185 km/h) also cut through on the right
 const AG_MAX = 7;
-function agFlow(R, s) { const k = idxAt(R, clamp(s, 0, R.len))[0]; const vc = R.r.vc ? R.r.vc[clamp(Math.round(k / SUB), 0, R.r.n - 1)] : 0; return (R.NZ ? NZ_LIM[R.NZ[k]] / 100 : 1) * Math.max(0.18, 1 / (1 + 0.15 * Math.pow(vc, 4))) * (R.TF ? R.TF[k] : 1); }
+function agFlow(R, s) { const k = idxAt(R, clamp(s, 0, R.len))[0]; const vc = R.r.vc ? R.r.vc[clamp(Math.round(k / (R.sub || SUB)), 0, R.r.n - 1)] : 0; return (R.NZ ? NZ_LIM[R.NZ[k]] / 100 : 1) * Math.max(0.18, 1 / (1 + 0.15 * Math.pow(vc, 4))) * (R.TF ? R.TF[k] : 1); }
 function agLaneOf(lat) { return (lat - 2.0) / 3.6 - 0.5; }
 function stepAgents(R, near, d, ps) {
   if (!DRV.ag || DRV.agR !== R || DRV.agD !== d) { DRV.ag = []; DRV.agR = R; DRV.agD = d; DRV.agLastT = DRV.t; DRV.agNext = DRV.t + 3; DRV.agFast = DRV.t + 12 + Math.random() * 20; }
@@ -6098,7 +6118,7 @@ function stepAgents(R, near, d, ps) {
 }
 function updateTraffic(R, cx) {
   const v = G.veh; const col = new THREE.Color(); for (const k in v.sets) v.sets[k].n = 0; let tot0 = 0;
-  const near = []; // for player following
+  const near = [], opp = []; // for player following; opp: oncoming cars on a 국도 with no median barrier, which the player can cross into
   const ps = DRV.s, pd = DRV.d;
   const sMin = ps - 700 * pd, sMax = ps + 2200 * pd, lo = Math.min(sMin, sMax), hi = Math.max(sMin, sMax);
   const o = {};
@@ -6129,7 +6149,8 @@ function updateTraffic(R, cx) {
       if (draw) { const idx = set.n++; for (const m of set.parts) m.setMatrixAt(idx, dummy3.matrix); tot0++;
       const cc = truck ? TRUCK_COLS[Math.floor(hash(q * 17 + L.seed) * TRUCK_COLS.length)] : bus ? BUS_COLS[Math.floor(hash(q * 23 + L.seed) * BUS_COLS.length)] : vt === 'super' ? SUPER_COLS[Math.floor(hash(q * 29 + L.seed) * SUPER_COLS.length)] : CAR_COLS[Math.floor(hash(q * 131 + L.seed) * CAR_COLS.length)];
       col.setRGB(cc[0], cc[1], cc[2]); set.parts[0].setColorAt(idx, col); }
-      if (L.d === pd) near.push({ s, lane: Math.round(laneF), lat: laneOff(R, laneF), w: set.w, v: L.base * (R.TF ? R.TF[o.k] : 1) * (R.NZ ? NZ_LIM[R.NZ[o.k]] / 100 : 1) * Math.max(0.18, 1 / (1 + 0.15 * Math.pow(R.r.vc ? R.r.vc[clamp(Math.round(o.k / SUB), 0, R.r.n - 1)] : 0, 4))), len: set.len });
+      if (L.d !== pd) { if (R.NZ && R.NZ[o.k] >= 2 && Math.abs(s - ps) < 80) opp.push({ s, lat: -laneOff(R, laneF), w: set.w, len: set.len, v: L.base * (R.NZ ? NZ_LIM[R.NZ[o.k]] / 100 : 1) }); }
+      else near.push({ s, lane: Math.round(laneF), lat: laneOff(R, laneF), w: set.w, v: L.base * (R.TF ? R.TF[o.k] : 1) * (R.NZ ? NZ_LIM[R.NZ[o.k]] / 100 : 1) * Math.max(0.18, 1 / (1 + 0.15 * Math.pow(R.r.vc ? R.r.vc[clamp(Math.round(o.k / (R.sub || SUB)), 0, R.r.n - 1)] : 0, 4))), len: set.len });
     }
   }
   // free-driving cars among the lane flow: some quicker drivers who pass on the left and move back, and now and then a very fast one weaving through
@@ -6143,7 +6164,7 @@ function updateTraffic(R, cx) {
   }
   for (const k in v.sets) { const st = v.sets[k]; for (const m of st.parts) { m.count = st.n; m.visible = st.n > 0; m.instanceMatrix.needsUpdate = true; } if (st.parts[0].instanceColor) st.parts[0].instanceColor.needsUpdate = true; }
   v.n = tot0;
-  DRV.near = near;
+  DRV.near = near; DRV.opp = opp;
 }
 
 // ---------- drive control ----------
@@ -6236,6 +6257,15 @@ function collide(R, P, now) {
     } else if (ds < 0) { imp = Math.max(0, DRV.v - c.v); DRV.v = Math.max(0, c.v - imp * 0.35); DRV.s = c.s - DRV.d * (c.len / 2 + halfL + 0.05); }
     else { imp = Math.max(0, c.v - DRV.v); DRV.v = Math.min(P.vmax / 3.6, c.v + imp * 0.25); DRV.s = c.s + DRV.d * (c.len / 2 + halfL + 0.05); }
     crashFx(imp, now);
+  }
+  for (const c of DRV.opp || []) { // oncoming: they come at you, so a nose-to-nose hit adds both speeds
+    const dl = DRV.lat - c.lat, ds = (DRV.s - c.s) * DRV.d;
+    const ox = c.w / 2 + halfW - Math.abs(dl), oy = c.len / 2 + halfL - Math.abs(ds);
+    if (ox <= 0 || oy <= 0) continue;
+    let imp;
+    if (ox < oy) { const sg = Math.sign(dl) || 1; DRV.lat += sg * (ox + 0.03); imp = (DRV.v + c.v) * 0.3 + 2; DRV.hd = sg * Math.abs(DRV.hd || 0) * 0.3; DRV.steer *= 0.3; DRV.v *= 0.8; }
+    else { imp = DRV.v + c.v; DRV.v = 0; DRV.s = c.s + (ds < 0 ? -1 : 1) * DRV.d * (c.len / 2 + halfL + 0.05); }
+    crashFx(imp, now, '마주 오는 차와 쾅!');
   }
 }
 function nextEvents(R) { const out = []; for (const e of R.ev) { const ds = (e.s - DRV.s) * DRV.d; if (ds > 0) out.push([ds, e]); } out.sort((a, b) => a[0] - b[0]); return out; }
@@ -6575,7 +6605,7 @@ function driveFrame(now) {
       // keyboard steering: wheel winds toward the key, back to centre when released
       let want = 0; if (k.ArrowLeft || k.a || k.A || k['ㅁ']) want -= 1; if (k.ArrowRight || k.d || k.D || k['ㅇ']) want += 1;
       if (want === 0 && DRV.ax && DRV.ax.hasSteer) DRV.steer += (DRV.ax.steer - DRV.steer) * Math.min(1, dt * 30); else { // a wheel: the car's wheels follow it
-      const wk = DRV.free ? want * 0.45 : want, rate = want === 0 || want * DRV.steer < 0 ? 5 : DRV.free ? 1.4 : 2.6; DRV.steer = clamp(DRV.steer + clamp(wk - DRV.steer, -rate * dt, rate * dt), -1, 1); /* free driving on keys: a gentler wheel */ }
+      const wk = DRV.free ? want * freeKey(DRV.v) : want, rate = want === 0 || want * DRV.steer < 0 ? 5 : DRV.free ? 2.2 : 2.6; DRV.steer = clamp(DRV.steer + clamp(wk - DRV.steer, -rate * dt, rate * dt), -1, 1); /* free driving on keys: a gentler wheel */ }
       const v = DRV.v, wmax = Math.min(0.85, P.grip / Math.max(v, 3)) * Math.min(1, v / 2.5);
       // the road bends under you: curvature toward the driver's right
       const [kk] = idxAt(R, DRV.s), k2 = Math.min(R.M - 1, kk + 1), dS = (R.S[k2] - R.S[kk]) || 1;
@@ -6584,7 +6614,8 @@ function driveFrame(now) {
       DRV.lat += v * Math.sin(DRV.hd) * dt;
       // walls, median barrier and guardrails
       const inT0 = R.ST[kk] === 1, half = P.w / 2 * Math.cos(DRV.hd) + P.len / 2 * Math.abs(Math.sin(DRV.hd));
-      const hwP = hwAt(R, DRV.s), lo = (inT0 ? 1.08 : 0.52) + half, hi = (inT0 ? (R.nat ? tunHW(R, kk) : hwP) - 0.75 + bayAt(R, DRV.s) : hwP - 0.12) - half;
+      const noMed = !inT0 && R.NZ && R.NZ[kk] >= 2 && !(R.SEP && R.SEP[kk] > 0.05); // 산길·와인딩 국도: only paint down the middle, so the car can cross into the oncoming lanes
+      const hwP = hwAt(R, DRV.s), lo = noMed ? -(hwP - 0.12) + half : (inT0 ? 1.08 : 0.52) + half, hi = (inT0 ? (R.nat ? tunHW(R, kk) : hwP) - 0.75 + bayAt(R, DRV.s) : hwP - 0.12) - half;
       { // where the outer lane ends, the car follows the closing edge line over into the next lane
         const lnH = lnAt(R, DRV.s), edge = 2.0 + lnH * 3.6 - half - 0.1;
         if (!inT0 && DRV.lat > edge && lnAt(R, clamp(DRV.s + DRV.d * 40, 0, R.len)) < lnH - 0.005) DRV.lat = Math.max(edge, DRV.lat - 3 * dt);
@@ -6655,7 +6686,7 @@ function driveFrame(now) {
   { const sc = TK ? null : DRV.s - DRV.d * (DRV.cam === 1 ? 0 : 10); DRV.tf = sc === null ? 0 : tunFade(R, clamp(sc, 0, R.len)); DRV.tNat = !!R.nat; tunLight(DRV.tf); }
   todStep(dtR * DRV.warp, now, inT);
   const tag = $('tunnelTag');
-  const iDes = clamp(Math.round(o.k / SUB), 0, r.n - 1);
+  const iDes = clamp(Math.round(o.k / (R.sub || SUB)), 0, r.n - 1);
   const tn = r.tunnels.find(t => iDes >= t.a - 1 && iDes <= t.b + 1), bn = r.bridges.find(b => iDes >= b.a && iDes <= b.b);
   if (TK) tag.hidden = true;
   else if (inT && tn) { DRV.stats.tunnels.add(tn.name); const rem = DRV.d > 0 ? R.S[kOf(R, tn.b)] - DRV.s : DRV.s - R.S[kOf(R, tn.a)]; tag.hidden = false; tag.textContent = `${tn.name} · 출구까지 ${distTxt(Math.max(0, rem))}`; }
