@@ -115,9 +115,11 @@ body.pro .tool.pro{display:flex}
 #keys kbd{background:#fff;color:#111;border-radius:4px;padding:0 5px;font-family:inherit;font-weight:700;font-size:11px}
 #mini{left:14px;bottom:110px;width:117px;height:156px;border-radius:10px;border:2px solid rgba(255,255,255,.55)}
 /* first-person view: the car's own screens show speed and the map, so the big readouts step aside and nothing covers the mirrors */
-#drive.ck #mini,#drive.ck #speedo{display:none}
+#drive.ck #mini,#drive.ck #speedo,#drive.ck #keys{display:none}
+#drive.ck #dbtns{right:auto;bottom:auto;left:50%;top:58px;transform:translateX(-50%);flex-direction:row;gap:6px}#drive.ck #dbtns button{padding:4px 10px;font-size:13px;background:rgba(10,30,22,.7)}
+#drive.ck #whud{left:50%;bottom:auto;top:98px;transform:translateX(-50%)} /* first-person: nothing but E offers on the dashboard; the buttons sit in a row at the top of the windscreen */
 #drive.ck #prompt{left:auto;right:14px;bottom:14px;transform:none;max-width:min(46%,560px);font-size:15px;padding:7px 13px;background:rgba(16,74,48,.88);text-align:right} /* first-person: E offers and notices sit low on the dashboard, off the windscreen */
-#drive.ck #region{right:auto;left:14px;top:230px;width:230px;padding:7px 10px 6px;max-height:calc(48% - 120px);overflow:auto;background:rgba(10,30,22,.82)}#drive.ck #region .rinfo h3{font-size:15px}#drive.ck #region .rrow{font-size:12.5px}#drive.ck #region .rrow span{flex-basis:66px}
+#drive.ck #region{right:auto;left:14px;top:230px;width:230px;padding:7px 10px 6px;max-height:calc(56% - 240px);overflow:auto;background:rgba(10,30,22,.82)}#drive.ck #region .rinfo h3{font-size:15px}#drive.ck #region .rrow{font-size:12.5px}#drive.ck #region .rrow span{flex-basis:66px}
 #drive.ck #hudNext{right:auto;left:14px;top:84px;min-width:0;width:230px;font-size:13px;padding:6px 10px;background:rgba(10,30,22,.62)}
 #whud{left:14px;bottom:70px;font-size:12px;background:rgba(10,30,22,.75);padding:4px 9px;border-radius:8px}#whud[hidden],#whl[hidden]{display:none}
 #whl{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:60;pointer-events:auto}
@@ -2513,7 +2515,8 @@ function muralMat(th) { // LED ceiling pictures: u runs across the vault, v alon
 function chevPanelMat() { // 갈매기 painted straight on the median: black, yellow, black, yellow, black chevrons pointing along +u, no backing
   const t = simpleTex(512, 128, (x, w, h) => {
     x.clearRect(0, 0, w, h);
-    for (let q = 0; q < 5; q++) { const x0 = 10 + q * 92, d = 58, th = 46; x.fillStyle = q % 2 ? '#ffc21a' : '#151515';
+    // eight chevrons touching nose to tail (black, yellow, ...), drawn so the strip tiles with no seam: >>>>>>>>
+    for (let q = -2; q < 9; q++) { const x0 = q * 64, d = 58, th = 64; x.fillStyle = ((q % 2) + 2) % 2 ? '#ffc21a' : '#151515';
       x.beginPath(); x.moveTo(x0, 2); x.lineTo(x0 + th, 2); x.lineTo(x0 + th + d, h / 2); x.lineTo(x0 + th, h - 2); x.lineTo(x0, h - 2); x.lineTo(x0 + d, h / 2); x.closePath(); x.fill(); }
   }, true);
   return new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.5, emissive: 0x3a3a3a, emissiveMap: t, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
@@ -3680,11 +3683,12 @@ function buildRoute(R) {
       for (const sd of [-1, 1]) sweep('mstripe' + g, F, [[sd * 0.168, 0.74, 0], [sd * 0.1435, 1.0, 1]], 150);
       for (const sd of [-1, 1]) sweep('mtop' + g, F, [[sd * 0.12, 1.275, 0], [sd * 1e-4, 1.275, 1]]);
       // yellow/black 갈매기 chevrons on sharp curves, pointing the way each carriageway drives
-      // (도로안전시설 지침 곡선부 R<1,000: a 2.6 m run of black and yellow chevrons painted on the barrier every 6 m, over the coloured line)
-      for (const [ca, cb] of cvRuns(a, b)) { const o = {}, fl = y => 0.2 - 0.08 * (y - 0.36) / 0.91 + 0.012, y0 = 0.6, y1 = 1.12;
-        for (let ss = R.S[ca] + 3; ss + 2.6 <= R.S[cb]; ss += 6) for (const sd of [-1, 1]) {
+      // (도로안전시설 지침 곡선부 R<1,000: black and yellow chevrons painted nose to tail along the barrier, over the coloured line)
+      // one unbroken run of chevrons along the whole curve, a little taller than the coloured band
+      for (const [ca, cb] of cvRuns(a, b)) { const o = {}, fl = y => 0.2 - 0.08 * (y - 0.36) / 0.91 + 0.012, y0 = 0.54, y1 = 1.18, LQ = 2.6;
+        for (let ss = R.S[ca] + 1; ss + LQ <= R.S[cb] - 1; ss += LQ) for (const sd of [-1, 1]) {
           const P = (q, y) => { posAt(R, q, sd * fl(y), o); return [o.x, o.y + y, o.z]; }, uv = sd > 0 ? [0, 0, 1, 0, 1, 1, 0, 1] : [1, 0, 0, 0, 0, 1, 1, 1];
-          quad('mchevP', P(ss, y0), P(ss + 2.6, y0), P(ss + 2.6, y1), P(ss, y1), uv); } }
+          quad('mchevP', P(ss, y0), P(ss + LQ, y0), P(ss + LQ, y1), P(ss, y1), uv); } }
     }
     }
     // where the carriageways have parted on the ground, a grassy ridge fills the gap, rising into the hill between the two portals
