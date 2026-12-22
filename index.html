@@ -2506,6 +2506,8 @@ function hwAt(R, s) { const [k, t] = idxAt(R, s); return lerp(R.HW[k], R.HW[k + 
 function lnAt(R, s) { const [k, t] = idxAt(R, s); return lerp(R.LN[k], R.LN[k + 1], t); }
 const nlK = (R, k) => Math.round(R.LN[clamp(k, 0, R.M - 1)]); // whole lanes at an event (never inside a taper)
 const nlAt = (R, s) => Math.max(1, Math.floor(lnAt(R, s) + 0.25)); // lanes that can be driven here
+// which side of the road (+1 = right of +S) the centre of the bend at s lies on: the heading turns toward that side
+function curveSide(R, s) { const k = idxAt(R, clamp(s, 0, R.len))[0], a = Math.max(0, k - 3), b = Math.min(R.M - 1, k + 3); return R.FX[a] * R.FZ[b] - R.FZ[a] * R.FX[b] > 0 ? 1 : -1; }
 const nzAt = (R, s) => R.NZ ? R.NZ[idxAt(R, clamp(s, 0, R.len))[0]] : -1; // 국도 zone: 0 일반, 1 자동차전용, 2 산길, 3 와인딩
 const limAt = (R, s) => R.NZ ? NZ_LIM[nzAt(R, s)] : nlAt(R, s) >= 3 ? 110 : 100; // speed limit (km/h)
 function sepAt(R, s) { if (!R.SEP) return 0; const [k, t] = idxAt(R, s); return R.SEP[k] + (R.SEP[k + 1] - R.SEP[k]) * t; }
@@ -3808,6 +3810,7 @@ function buildRoute(R) {
       // groups of five touching chevrons (>>>>>) with a gap between groups, a little taller than the coloured band
       for (const [ca, cb] of cvRuns(a, b)) { const o = {}, fl = y => 0.2 - 0.08 * (y - 0.36) / 0.91 + 0.012, y0 = 0.54, y1 = 1.18, LQ = 2.6;
         for (let ss = R.S[ca] + 1; ss + LQ <= R.S[cb] - 1; ss += 5.2) for (const sd of [-1, 1]) {
+          if (curveSide(R, ss + LQ / 2) !== sd) continue; // only the face on the outside of the bend: the carriageway on side sd bends away from the median when the curve's centre is on its own side
           const P = (q, y) => { posAt(R, q, sd * fl(y), o); return [o.x, o.y + y, o.z]; }, uv = sd > 0 ? [0, 0, 1, 0, 1, 1, 0, 1] : [1, 0, 0, 0, 0, 1, 1, 1];
           quad('mchevP', P(ss, y0), P(ss + LQ, y0), P(ss + LQ, y1), P(ss, y1), uv); } }
     }
@@ -3989,10 +3992,12 @@ function buildRoadside(R) {
     const cside = ang > 0 ? 1 : -1; // positive lat side (right of +S) holds curve centre when heading turns that way
     for (const d of [1, -1]) {
       if (cside === d && R.cv && R.cv[k]) continue; // the median already carries painted chevrons
-      const lat = cside === d ? d * 0.95 : d * (R.HW[k] + 0.6), p = posAt(R, R.S[k], lat, {});
+      // the sign stands on the outside of the bend: on the median when the bend turns away from it, else at the road's own edge.
+      // a 국도 with no median barrier (산길, 와인딩) puts the median-side ones at the far road edge, across the oncoming lanes
+      const noMed = R.NZ && R.NZ[k] >= 2, lat = cside === d ? (noMed ? -d * (R.HW[k] + 0.6) : d * 0.95) : d * (R.HW[k] + 0.6), p = posAt(R, R.S[k], lat, {});
       const turn = cside * d; // +1 = right turn for the driver
       G.chev.push([p.x, p.y + 1.55, p.z, -p.fx * d, -p.fz * d, turn]);
-      if (cside !== d) ibox('post', p.x, p.y + 0.6, p.z, 0.1, 1.2, 0.1);
+      if (cside !== d || noMed) ibox('post', p.x, p.y + 0.6, p.z, 0.1, 1.2, 0.1);
     }
   }
   // 3) sound barriers in built-up areas, 4) median street lights near towns and interchanges
