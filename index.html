@@ -223,7 +223,7 @@ body.touch #region{width:min(300px,80vw);top:60px;max-height:calc(100% - 190px);
 <div id="app">
 <header>
   <div class="logo"><canvas id="logoShield" width="68" height="76"></canvas>한누리 고속도로</div>
-  <div class="seg" id="modeSeg"><button data-m="easy" class="on">간편 모드</button><button data-m="pro">상세 모드</button></div>
+  <div class="seg" id="modeSeg"><button data-m="easy" class="on">간편 모드</button><button data-m="pro">상세 모드</button><button data-m="expert">전문가 모드</button></div>
   <div class="stats">
     <div class="stat"><small>예산</small><b id="sBudget">25조</b><div class="bar"><i id="sBudgetBar" style="width:0"></i></div></div>
     <div class="stat"><small>전국 이동시간</small><b id="sScore">0%</b></div>
@@ -781,6 +781,11 @@ const JC_TYPES = ['트럼펫형', '클로버형', '터빈형'];
 const COST = { G: 300, T: 1200, '거더교': 900, '아치교': 1400, '사장교': 2200, '현수교': 3000 }; // 억원/km, 4차로
 const LANE_F = { 2: 0.6, 4: 1, 6: 1.35, 8: 1.7, 10: 2.05 };
 // 국도 (national roads): zones along the route. 0 일반 (at-grade crossings, 80 km/h), 1 자동차전용 (interchanges, 90 km/h), 2 산길 (two lanes over the hills, 60 km/h)
+// 전문가 모드: design speeds and their limits, from 도로의 구조·시설 기준에 관한 규칙 (curve radius at 6% superelevation, art. 19;
+// expressway grades flat/mountain, art. 25; stopping sight distance, art. 24). 국도 grades are a simplified reading of the same table.
+const DSPEC = { hw: { 120: { R: 710, gF: 3, gM: 4, ssd: 215, lim: 110 }, 100: { R: 460, gF: 3, gM: 5, ssd: 155, lim: 100 }, 80: { R: 280, gF: 4, gM: 6, ssd: 110, lim: 80 } },
+  nat: { 80: { R: 280, gF: 5, gM: 7, ssd: 110, lim: 80 }, 60: { R: 140, gF: 6, gM: 9, ssd: 75, lim: 60 }, 50: { R: 90, gF: 7, gM: 10, ssd: 55, lim: 50 } } };
+const dspec = r => r && r.dspeed ? (DSPEC[r.cls === 'nat' ? 'nat' : 'hw'] || {})[r.dspeed] || null : null;
 const NZ_NAME = ['일반', '자동차전용', '산길', '와인딩'], NZ_LIM = [80, 90, 60, 50], NAT_COST = 0.55;
 const IC_COST = { '트럼펫형': 250, '다이아몬드형': 150, '클로버형': 400 };
 const JC_COST = { '트럼펫형': 400, '클로버형': 700, '터빈형': 900 };
@@ -1233,7 +1238,9 @@ function deriveRoute(r, earlier) {
   // each sample uses the design style of its stretch (a route extended in another style mixes them)
   const sa = styleArr(r, n);
   if (r.cls === 'nat') { r.nz = natZones(r, terr, wat); for (let i = 0; i < n; i++) if (sa[i] === 'wind') r.nz[i] = 3; else if (r.nz[i] === 2) sa[i] = 'natm'; } else { delete r.nz; for (let i = 0; i < n; i++) if (sa[i] === 'wind') sa[i] = 'econ'; }
-  const SPi = sa.map(k => STYLES[k]), mixed = sa.some(k => k !== sa[0]);
+  // 전문가 모드: the design speed caps the grade (lower on flat ground than in mountains), so steep ground costs more tunnels and bridges
+  const dsp = dspec(r), relief = i => { let lo = 1e9, hi = -1e9; for (let k = Math.max(0, i - 8); k <= Math.min(n - 1, i + 8); k++) { lo = Math.min(lo, terr[k]); hi = Math.max(hi, terr[k]); } return hi - lo; };
+  const SPi = sa.map((k, i) => { if (!dsp) return STYLES[k]; const cap = (relief(i) > 80 ? dsp.gM : dsp.gF) / 100; return STYLES[k].g > cap ? { ...STYLES[k], g: cap } : STYLES[k]; }), mixed = !!dsp || sa.some(k => k !== sa[0]);
   const capCi = SPi.map(sp => 0.7 * sp.cutC + 0.035 * sp.cutC * sp.cutC), capFi = SPi.map(sp => 0.9 * sp.fillC + 0.05 * sp.fillC * sp.fillC);
   const g = Math.max(...SPi.map(sp => sp.g)) * DSM; // max grade (modern lines are flatter, so they need more tunnels and bridges)
   const KK = mixed ? 6 : 3, Ki = new Int8Array(n); for (let i = 0; i < n; i++) Ki[i] = Math.floor(KK * SPi[i].g * DSM / g + 1e-6);
@@ -1858,6 +1865,7 @@ function drawRouteLine(r, opt = {}) {
   ctx.setLineDash([lw * 1.2, lw * 1.2]);
   for (const t of r.tunnels || []) { ctx.strokeStyle = 'rgba(30,30,30,.75)'; ctx.lineWidth = lw + 3.5; strokePath(P, t.a, t.b); ctx.strokeStyle = opt.preview ? '#ffd23f' : '#cfd6d2'; ctx.lineWidth = lw * 0.55; strokePath(P, t.a, t.b); }
   ctx.setLineDash([]);
+  if (r.dspeed && (opt.sel || opt.preview)) { const E = engCheck(r); if (E) { ctx.strokeStyle = 'rgba(255,70,60,.9)'; ctx.lineWidth = lw + 5; for (const q of [...E.curves, ...E.grades, ...E.sight]) strokePath(P, Math.max(0, q.a - 1), Math.min(n - 1, q.b + 1)); } }
 }
 function drawMarkers(r, small) {
   const P = r.pts, z = UI.s;
@@ -1976,6 +1984,7 @@ function makePreview(raw, final) {
   const g = shapeRoute(raw, NET.routes, { style: curStyle() });
   if (!g) { UI.preview = null; return null; }
   const r = { id: -1, name: '', num: 0, lanes: 4, lanesFixed: 0, mode: UI.mode, raw, ...g, cls: UI.cls === 'nat' ? 'nat' : undefined };
+  if (UI.expert) r.dspeed = curDs(r.cls);
   previewDerive(r);
   UI.preview = r; UI.dirty = true;
   return r;
@@ -2002,7 +2011,7 @@ function schedulePreview(raw) { clearTimeout(prevTimer); prevTimer = setTimeout(
 function makeExtPreview(raw, X = UI.ext) {
   if (!X) return null; const st = STYLES[X.style] ? X.style : endStyle(X.r, X.atEnd), g = extensionGeom(X.r, raw, X.atEnd, st);
   if (!g) { UI.preview = null; UI.dirty = true; return null; }
-  const r = { id: -1, name: '', num: 0, lanes: X.r.lanes, lanesFixed: X.r.lanesFixed || 0, style: st, ext: true, cls: X.r.cls, mode: UI.mode, pts: g.pts, snap: [null, g.snap[1]], ring: false };
+  const r = { id: -1, name: '', num: 0, lanes: X.r.lanes, lanesFixed: X.r.lanesFixed || 0, style: st, ext: true, cls: X.r.cls, mode: UI.mode, pts: g.pts, snap: [null, g.snap[1]], ring: false, dspeed: X.r.dspeed };
   previewDerive(r, NET.routes.filter(o => o !== X.r)); r.g = g;
   UI.preview = r; UI.dirty = true; return r;
 }
@@ -2069,6 +2078,41 @@ function openCut() {
 function natZoneKm(r) { const k = [0, 0, 0, 0]; if (r.nz) for (let i = 0; i < r.n - 1; i++) k[r.nz[i]] += DSM / 1000; return k; }
 function natRuns(r) { const R = []; if (!r.nz) return R; let a = 0; for (let i = 1; i <= r.n; i++) if (i === r.n || r.nz[i] !== r.nz[a]) { R.push({ a, b: i - 1, z: r.nz[a], km: (i - 1 - a) * DSM / 1000 }); a = i; } return R; }
 function zoneLine(r) { const k = natZoneKm(r); return NZ_NAME.map((t, z) => k[z] > 0.05 ? `${t} ${k[z].toFixed(1)}km (${NZ_LIM[z]}km/h)` : '').filter(Boolean).join(' · ') + ` · 평면 교차로 ${(r.xList || []).length}곳`; }
+// ---------- 전문가 모드: design speed and the engineering check ----------
+const dsOpts = cls => cls === 'nat' ? [80, 60, 50] : [120, 100, 80];
+function curDs(cls) { const k = cls === 'nat' ? 'nat' : 'hw', v = UI.ds && UI.ds[k]; return dsOpts(cls).includes(v) ? v : dsOpts(cls)[cls === 'nat' ? 1 : 0]; }
+function engCheck(r) {
+  const sp = dspec(r); if (!sp || !r.pts || !r.h) return null;
+  if (r._eng && r._eng.pts === r.pts && r._eng.h === r.h && r._eng.ds === r.dspeed) return r._eng.E;
+  const P = r.pts, n = Math.min(P.length, r.h.length), h = r.h, M = CELL, runs = flag => { const L = []; let a = -1; for (let i = 0; i <= n; i++) { const f = i < n && flag[i] !== null; if (f && a < 0) a = i; if (!f && a >= 0) { let v = flag[a]; for (let k = a; k < i; k++) v = Math.min(v, flag[k]); L.push({ a, b: i - 1, v }); a = -1; } } return L; };
+  // curves: radius through samples two apart (125 m) either side
+  const fc = new Array(n).fill(null);
+  for (let i = 3; i < n - 3; i++) { const A = P[i - 2], B = P[i], C = P[i + 2], ab = Math.hypot(B[0] - A[0], B[1] - A[1]) * M, bc = Math.hypot(C[0] - B[0], C[1] - B[1]) * M, ca = Math.hypot(A[0] - C[0], A[1] - C[1]) * M, ar = Math.abs((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0])) * M * M / 2;
+    const R = ar < 1e-6 ? 1e9 : ab * bc * ca / (4 * ar); if (R < sp.R * 0.98) fc[i] = R; }
+  // grades: flat ground or mountain by the terrain relief around each point
+  const fg = new Array(n).fill(null), T = r.terr || h;
+  for (let i = 1; i < n - 1; i++) { let lo = 1e9, hi = -1e9; for (let k = Math.max(0, i - 8); k <= Math.min(n - 1, i + 8); k++) { lo = Math.min(lo, T[k]); hi = Math.max(hi, T[k]); }
+    const lim = hi - lo > 80 ? sp.gM : sp.gF, gr = Math.abs(h[i + 1] - h[i - 1]) / (2 * DSM) * 100; if (gr > lim + 0.3) fg[i] = -gr; }
+  // stopping sight distance over crests: eye 1.0 m, object 0.15 m, along the profile (both ways)
+  const fs = new Array(n).fill(null), H = s => { const x = clamp(s / DSM, 0, n - 1.001), i = Math.floor(x); return h[i] + (h[i + 1] - h[i]) * (x - i); };
+  for (let i = 1; i < n - 1; i++) for (const d of [1, -1]) { const s0 = i * DSM, e = H(s0) + 1.0; let seen = sp.ssd;
+    for (let t = 20; t <= sp.ssd; t += 10) { const s1 = s0 + d * t; if (s1 < 0 || s1 > (n - 1) * DSM) break; const o = H(s1) + 0.15; let blocked = false; for (let u = 10; u < t; u += 10) { const y = e + (o - e) * u / t; if (H(s0 + d * u) > y) { blocked = true; break; } } if (blocked) { seen = t - 10; break; } }
+    if (seen < sp.ssd) fs[i] = fs[i] === null ? seen : Math.min(fs[i], seen); }
+  const E = { sp, curves: runs(fc), grades: runs(fg).map(q => ({ ...q, v: -q.v })), sight: runs(fs) };
+  r._eng = { pts: r.pts, h: r.h, ds: r.dspeed, E }; return E;
+}
+function engHTML(r) {
+  const E = engCheck(r); if (!E) return ''; const sp = E.sp, ok = q => q.length === 0, mark = q => ok(q) ? '<b style="color:#7be29a">✔ 만족</b>' : `<b style="color:#ff8a80">⚠ ${q.length}곳 미달</b>`;
+  const worst = (q, f) => q.length ? ` <small>(${f(q.reduce((m, x) => f === fmtG ? Math.max(m, x.v) : Math.min(m, x.v), f === fmtG ? 0 : 1e9))})</small>` : '';
+  const all = ok(E.curves) && ok(E.grades) && ok(E.sight);
+  return `<div class="eng" style="background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.7">
+  <div><b>설계속도 ${r.dspeed} km/h</b> · 제한속도 ${sp.lim} km/h · <b style="color:${all ? '#7be29a' : '#ffd23f'}">${all ? '기준 적합' : '기준 미달 구간 있음'}</b></div>
+  <div>곡선반경 ${sp.R} m 이상: ${mark(E.curves)}${worst(E.curves, v => '가장 급한 곳 ' + Math.round(v) + ' m')}</div>
+  <div>종단경사 평지 ${sp.gF}% · 산지 ${sp.gM}% 이하: ${mark(E.grades)}${worst(E.grades, fmtG)}</div>
+  <div>정지시거 ${sp.ssd} m 이상: ${mark(E.sight)}${worst(E.sight, v => '가장 짧은 곳 ' + Math.round(v) + ' m')}</div>
+  ${all ? '' : '<div style="color:var(--dim)">지도에 빨간색으로 표시했어요. 최신형으로 바꾸거나 더 곧게 그으면 좋아져요.</div>'}</div>`;
+}
+const fmtG = v => '가장 가파른 곳 ' + v.toFixed(1) + '%';
 function openBuild(raw) {
   let r = makePreview(raw, true);
   if (!r) { toast('조금 더 길게 그어 주세요'); UI.preview = null; return; }
@@ -2083,22 +2127,26 @@ function openBuild(raw) {
   modal(`<h2>${nat ? '새 국도 건설' : '새 고속도로 건설'}</h2>
   <div class="row2"><div><label>노선 이름</label><input type="text" id="bName" maxlength="20" value="${esc(name)}"></div><div><label>노선 번호</label><input type="number" id="bNum" min="1" max="999" value="${num}"></div></div>
   <label>설계 방식</label><div class="stylesw" id="bStyle">${styleBtns(r.cls, r.style)}</div>
+  ${UI.expert ? `<label>설계속도</label><div class="seg" id="bDs" style="margin-bottom:6px">${dsOpts(r.cls).map(v => `<button data-ds="${v}" class="${v === r.dspeed ? 'on' : ''}">${v} km/h</button>`).join('')}</div>` : ''}
   <label>차로 수</label>
   ${pro ? `<select id="bLanes"><option value="0">자동 (구간별 교통량 따라)</option>${(nat ? [2, 4, 6] : [4, 6, 8, 10]).map(l => `<option value="${l}">왕복 ${l}차로 (전 구간)</option>`).join('')}</select>` : ''}
   <div id="bLaneTxt" style="font-size:13px;color:var(--dim);margin:2px 0 6px"></div>
   <div class="sum" id="bSum">${sumHtml(r)}</div>
   <div class="kv"><span>공사비</span><b id="bCost"></b><span>건설 후 남는 예산</span><b id="bLeft"></b></div>
   ${nat ? '<div id="bZone" style="font-size:13px;color:var(--dim);margin-bottom:6px"></div>' : ''}
+  ${UI.expert ? '<div id="bEng"></div>' : ''}
   ${pro ? '<div style="font-size:13px;color:var(--dim)">상세 모드: 건설 후 오른쪽 패널에서 교량 형식, IC·JC 모양을 고르고, 왼쪽 도구로 IC와 휴게소를 직접 놓을 수 있어요.</div>' : ''}
   <div class="btns"><button class="btn go" id="bOk">건설하기</button><button class="btn" id="bCancel">취소</button></div>`);
   const laneLine = r => { if (r.lanesFixed) return `전 구간 왕복 ${r.lanesFixed}차로`; const zs = []; let s = 0; for (let i = 1; i <= r.n; i++) if (i === r.n || r.ln[i] !== r.ln[s]) { zs.push(`${r.ln[s]}차로 ${((i - 1 - s) * DSM / 1000).toFixed(1)}km`); s = i; } return zs.length > 1 ? '교통량 따라: ' + zs.join(' → ') : `교통량 따라 전 구간 왕복 ${r.ln[0]}차로`; };
   const upd = () => {
     if (pro) { r.lanesFixed = +$('bLanes').value; laneZones(r); r.cost = routeCost(r); }
     const ov = totalCost() + r.cost > BUDGET; $('bCost').textContent = fmtMoney(r.cost); $('bLeft').textContent = fmtMoney(BUDGET - totalCost() - r.cost); $('bLeft').className = ov ? 'over' : '';
-    $('bLaneTxt').textContent = laneLine(r); $('bSum').innerHTML = sumHtml(r); if ($('bZone')) $('bZone').textContent = zoneLine(r); UI.dirty = true;
+    $('bLaneTxt').textContent = laneLine(r); $('bSum').innerHTML = sumHtml(r); if ($('bZone')) $('bZone').textContent = zoneLine(r); if ($('bEng')) $('bEng').innerHTML = engHTML(r); UI.dirty = true;
   };
   upd();
   if (pro) $('bLanes').onchange = upd;
+  if ($('bDs')) $('bDs').onclick = e => { const t = e.target.closest('[data-ds]'); if (!t || +t.dataset.ds === r.dspeed) return; (UI.ds = UI.ds || {})[r.cls === 'nat' ? 'nat' : 'hw'] = +t.dataset.ds;
+    const q = makePreview(raw, true); if (!q) return; r = q; $('bDs').querySelectorAll('[data-ds]').forEach(x => x.classList.toggle('on', +x.dataset.ds === r.dspeed)); upd(); };
   $('bStyle').onclick = e => { const t = e.target.closest('[data-style]'); if (!t || t.dataset.style === r.style) return; UI.style = t.dataset.style; try { localStorage.setItem('hannuri_style', UI.style); } catch (_) { } renderStyleBar();
     const q = makePreview(raw, true); if (!q) return; if (q.pts.some(p => cellAt(MAP.north, p[0], p[1]))) { toast('이 방식으로는 나라 밖(중국·러시아)을 지나요'); UI.style = r.style; renderStyleBar(); UI.preview = r; return; }
     r = q; $('bStyle').innerHTML = styleBtns(r.cls, r.style); upd(); };
@@ -2106,7 +2154,7 @@ function openBuild(raw) {
   $('bOk').onclick = () => {
     upd();
     if (totalCost() + r.cost > BUDGET) { toast('예산이 모자라요. 더 짧게 긋거나 절약형 설계로 바꾸거나 다른 노선을 철거해 보세요'); return; }
-    const nr = { id: nextId++, name: $('bName').value.trim() || name, num: +$('bNum').value || num, lanes: r.lanes, lanesFixed: r.lanesFixed || 0, style: r.style, draw: r.draw, mode: UI.mode, pts: r.pts, snap: r.snap, ring: r.ring, bridgeTypes: {} };
+    const nr = { id: nextId++, name: $('bName').value.trim() || name, num: +$('bNum').value || num, lanes: r.lanes, lanesFixed: r.lanesFixed || 0, style: r.style, draw: r.draw, mode: UI.mode, pts: r.pts, snap: r.snap, ring: r.ring, bridgeTypes: {}, dspeed: r.dspeed };
     if (nat) nr.cls = 'nat';
     if (pro) { nr.ics = r.icList.map(c => ({ ...c })); nr.rests = []; }
     NET.routes.push(nr);
@@ -2168,6 +2216,7 @@ function routeDetail(r) {
   <div class="kv"><span>구간</span><b>${esc(r.startName)} ↔ ${esc(r.endName)}</b><span>길이</span><b>${r.lenKm.toFixed(1)}km</b><span>설계 방식</span><b><select data-f="style">${r.styleRuns ? `<option value="" selected>구간별 섞임 (${styleMix(r).map(([k, km]) => STYLES[k].name + ' ' + km.toFixed(1) + 'km').join(' · ')})</option>` : ''}${styleKeys(r.cls).map(k => `<option value="${k}" ${!r.styleRuns && k === (STYLES[r.style] ? r.style : 'hybrid') ? 'selected' : ''}>${r.styleRuns ? '전체를 ' : ''}${STYLES[k].name} · ${STYLES[k].sub}</option>`).join('')}</select></b>
   <span>차로</span><b>${pro ? `<select data-f="lanes"><option value="0" ${!r.lanesFixed ? 'selected' : ''}>자동 · ${r.lanesFixed ? '교통량 따라' : laneTxt(r)}</option>${(r.cls === 'nat' ? [2, 4, 6] : [4, 6, 8, 10]).map(l => `<option value="${l}" ${l === r.lanesFixed ? 'selected' : ''}>왕복 ${l}차로 (전 구간)</option>`).join('')}</select>` : laneTxt(r)}</b>
   <span>공사비</span><b>${fmtMoney(r.cost)}</b><span>교통</span><b style="color:${r.vc ? VC_COL(maxvc) : '#fff'}">${status}</b></div>`;
+  if (r.dspeed) h += `<div style="margin:8px 0">${engHTML(r)}</div>`;
   const li = (txt, sub, extra, at) => `<div class="li" data-at="${at}"><span class="n">${txt} <small>${sub}</small></span>${extra || ''}</div>`;
   h += '<div class="list">';
   if (r.bridges.length) { h += '<h4>교량</h4>'; for (const [k, b] of r.bridges.entries()) h += li(esc(b.name), (b.len / 1000).toFixed(2) + 'km', pro ? `<select data-bt="${k}">${BRIDGE_TYPES.map(t => `<option ${t === b.type ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<small>${b.type}</small>`, b.a); }
@@ -2346,7 +2395,7 @@ $('zFit').onclick = fit;
 $('pToggle').onclick = () => { const f = $('panel').classList.toggle('fold'); document.body.classList.toggle('pfold', f); $('pToggle').textContent = f ? '목록 펴기' : '목록 접기'; };
 document.querySelectorAll('.tool[data-t]').forEach(b => b.onclick = () => setTool(b.dataset.t));
 function setTool(t) { UI.tool = t; UI.proPts = null; UI.stroke = null; UI.preview = null; UI.ext = null; UI.cut = null; UI.dirty = true; document.querySelectorAll('.tool[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t)); cv.style.cursor = t === 'select' ? 'pointer' : 'crosshair'; renderStyleBar(); updateStats(); UI.dirty = true; }
-$('modeSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; UI.mode = b.dataset.m; document.body.classList.toggle('pro', UI.mode === 'pro'); $('modeSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); if (UI.mode === 'easy' && (UI.tool === 'ic' || UI.tool === 'rest')) setTool('draw'); else setTool(UI.tool); renderPanel(); save(); };
+$('modeSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; UI.expert = b.dataset.m === 'expert'; UI.mode = UI.expert ? 'pro' : b.dataset.m; if (UI.expert && !UI.dsHint) { UI.dsHint = 1; toast('전문가 모드: 설계속도를 고르면 곡선반경·종단경사·정지시거 기준으로 노선을 검사해요'); } document.body.classList.toggle('pro', UI.mode === 'pro'); $('modeSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); if (UI.mode === 'easy' && (UI.tool === 'ic' || UI.tool === 'rest')) setTool('draw'); else setTool(UI.tool); renderPanel(); save(); };
 $('tTraffic').onclick = () => { UI.traffic = !UI.traffic; $('tTraffic').classList.toggle('on', UI.traffic); updateStats(); UI.dirty = true; };
 $('tHelp').onclick = showHelp;
 $('bReset').onclick = () => {
@@ -2393,9 +2442,10 @@ function showHelp() {
 }
 
 // ---------- patch notes ----------
-const GAME_VER = 98;
+const GAME_VER = 99;
 const NOTES = [
-  ['12월 22일', 'v87~v98', [
+  ['12월 22일', 'v87~v99', [
+    '전문가 모드: 설계속도(고속도로 120·100·80, 국도 80·60·50 km/h)를 고르면 그 기준으로 경사를 맞춰 설계하고, 곡선반경·종단경사·정지시거를 검사해 미달 구간을 빨갛게 보여 줘요. 설계속도에 맞춰 제한속도도 정해져요',
     '프로 모드 이름이 상세 모드로 바뀌었어요 (기능은 그대로)',
     '교량 디테일: 기둥 위 고무 받침, 교량 양 끝 신축이음장치, 상판 배수구와 기둥 배수관, 교명주',
     '달리기 창에서 출발 지점(기점, IC, JC, 휴게소)을 고를 수 있어요. 창이 닫히거나 연결이 끊겨도 "이어 달리기"로 멈춘 곳 근처에서 다시 달려요',
@@ -2483,7 +2533,7 @@ function tutTick() {
 // ---------- save ----------
 const SKEY = 'hannuri-expressway-v3'; // v3: real-Korea map; designs drawn on the old map stay saved under v2
 function save(ret) {
-  const data = { map: 2, mode: UI.mode, nextId, jcTypes: NET.jcTypes, routes: NET.routes.map(r => ({ id: r.id, name: r.name, num: r.num, lanes: r.lanes, lanesFixed: r.lanesFixed || 0, style: r.style || 'hybrid', styleRuns: r.styleRuns, draw: r.draw, mode: r.mode, pts: r.pts, snap: r.snap, ring: r.ring, ics: r.ics, rests: r.rests, bridgeTypes: r.bridgeTypes, cls: r.cls, natZone: r.natZone })) };
+  const data = { map: 2, mode: UI.mode, nextId, jcTypes: NET.jcTypes, routes: NET.routes.map(r => ({ id: r.id, name: r.name, num: r.num, lanes: r.lanes, lanesFixed: r.lanesFixed || 0, style: r.style || 'hybrid', styleRuns: r.styleRuns, draw: r.draw, mode: r.mode, pts: r.pts, snap: r.snap, ring: r.ring, ics: r.ics, rests: r.rests, bridgeTypes: r.bridgeTypes, cls: r.cls, natZone: r.natZone, dspeed: r.dspeed })), expert: !!UI.expert };
   if (ret) return JSON.parse(JSON.stringify(data));
   try { localStorage.setItem(SKEY, JSON.stringify(data)); } catch (e) { }
   return data;
@@ -2522,6 +2572,8 @@ function initDesign(data) {
   let ok = load(data);
   if (!ok) { try { ok = load(JSON.parse(localStorage.getItem(SKEY))); } catch (e) { } }
   if (ok && data && data.mode) UI.mode = data.mode;
+  { let sv = data; if (!sv) try { sv = JSON.parse(localStorage.getItem(SKEY)); } catch (e) { } if (ok && sv && sv.expert) { UI.mode = 'pro'; UI.expert = true; } }
+  { const m = UI.expert ? 'expert' : UI.mode; document.querySelectorAll('#modeSeg button').forEach(x => x.classList.toggle('on', x.dataset.m === m)); document.body.classList.toggle('pro', UI.mode === 'pro'); }
   if (!ok && typeof __noSeed === 'undefined') ok = seedStart();
   rebuildAll(); updateStats(); renderPanel(); renderStyleBar();
   setTimeout(() => { buildGround(); if (NET.routes.length) recompute(); if (UI.seeded) toast('경부고속도로(1번)가 미리 지어져 있어요. 바로 달려 보거나 새 노선을 이어 보세요'); }, 50);
@@ -2639,7 +2691,7 @@ const nlAt = (R, s) => Math.max(1, Math.floor(lnAt(R, s) + 0.25)); // lanes that
 // which side of the road (+1 = right of +S) the centre of the bend at s lies on: the heading turns toward that side
 function curveSide(R, s) { const k = idxAt(R, clamp(s, 0, R.len))[0], a = Math.max(0, k - 3), b = Math.min(R.M - 1, k + 3); return R.FX[a] * R.FZ[b] - R.FZ[a] * R.FX[b] > 0 ? 1 : -1; }
 const nzAt = (R, s) => R.NZ ? R.NZ[idxAt(R, clamp(s, 0, R.len))[0]] : -1; // 국도 zone: 0 일반, 1 자동차전용, 2 산길, 3 와인딩
-const limAt = (R, s) => R.NZ ? NZ_LIM[nzAt(R, s)] : nlAt(R, s) >= 3 ? 110 : 100; // speed limit (km/h)
+const limAt = (R, s) => { const base = R.NZ ? NZ_LIM[nzAt(R, s)] : nlAt(R, s) >= 3 ? 110 : 100, sp = dspec(R.r); return sp ? Math.min(base, sp.lim) : base; }; // speed limit (km/h); a 전문가 route's design speed caps it
 function sepAt(R, s) { if (!R.SEP) return 0; const [k, t] = idxAt(R, s); return R.SEP[k] + (R.SEP[k + 1] - R.SEP[k]) * t; }
 const sgn0 = l => l > 0 ? 1 : l < 0 ? -1 : 0;
 function latK(R, k, l) { return R.SEP ? l + sgn0(l) * R.SEP[k] : l; } // lateral offset with the carriageway separation added
