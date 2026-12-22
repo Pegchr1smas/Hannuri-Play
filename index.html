@@ -223,7 +223,7 @@ body.touch #region{width:min(300px,80vw);top:60px;max-height:calc(100% - 190px);
 <div id="app">
 <header>
   <div class="logo"><canvas id="logoShield" width="68" height="76"></canvas>한누리 고속도로</div>
-  <div class="seg" id="modeSeg"><button data-m="easy" class="on">간편 모드</button><button data-m="pro">프로 모드</button></div>
+  <div class="seg" id="modeSeg"><button data-m="easy" class="on">간편 모드</button><button data-m="pro">상세 모드</button></div>
   <div class="stats">
     <div class="stat"><small>예산</small><b id="sBudget">25조</b><div class="bar"><i id="sBudgetBar" style="width:0"></i></div></div>
     <div class="stat"><small>전국 이동시간</small><b id="sScore">0%</b></div>
@@ -2089,7 +2089,7 @@ function openBuild(raw) {
   <div class="sum" id="bSum">${sumHtml(r)}</div>
   <div class="kv"><span>공사비</span><b id="bCost"></b><span>건설 후 남는 예산</span><b id="bLeft"></b></div>
   ${nat ? '<div id="bZone" style="font-size:13px;color:var(--dim);margin-bottom:6px"></div>' : ''}
-  ${pro ? '<div style="font-size:13px;color:var(--dim)">프로 모드: 건설 후 오른쪽 패널에서 교량 형식, IC·JC 모양을 고르고, 왼쪽 도구로 IC와 휴게소를 직접 놓을 수 있어요.</div>' : ''}
+  ${pro ? '<div style="font-size:13px;color:var(--dim)">상세 모드: 건설 후 오른쪽 패널에서 교량 형식, IC·JC 모양을 고르고, 왼쪽 도구로 IC와 휴게소를 직접 놓을 수 있어요.</div>' : ''}
   <div class="btns"><button class="btn go" id="bOk">건설하기</button><button class="btn" id="bCancel">취소</button></div>`);
   const laneLine = r => { if (r.lanesFixed) return `전 구간 왕복 ${r.lanesFixed}차로`; const zs = []; let s = 0; for (let i = 1; i <= r.n; i++) if (i === r.n || r.ln[i] !== r.ln[s]) { zs.push(`${r.ln[s]}차로 ${((i - 1 - s) * DSM / 1000).toFixed(1)}km`); s = i; } return zs.length > 1 ? '교통량 따라: ' + zs.join(' → ') : `교통량 따라 전 구간 왕복 ${r.ln[0]}차로`; };
   const upd = () => {
@@ -2386,16 +2386,18 @@ function closeModal() { $('modal').hidden = true; }
 let toastT = 0; function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 2600); }
 function showHelp() {
   modal(`<h2>한누리 고속도로</h2><p style="font-size:14px;line-height:1.6">고속도로가 거의 없는 나라 한누리의 도로 설계자가 됐어요. 처음에는 서울과 부산을 잇는 경부고속도로(1번) 하나만 지어져 있어요. 지도에는 북한까지 한반도 전체가 들어 있어서 휴전선을 넘어 평양·신의주·청진까지 이을 수 있어요. 100조 원으로 도시를 잇고, 직접 달려 보세요.</p>
-  <div class="kv" style="font-size:14px"><span>간편 모드</span><b>도시에서 도시로 쭉 그으면 터널·교량·IC·JC·휴게소가 자동으로 들어가요</b><span>설계 방식</span><b>그리기 전에 위쪽에서 골라요. 최신형은 교량·터널로 곧게(비쌈), 절약형은 평지로 돌아서(쌈), 하이브리드는 그 중간이에요. 국도에는 산을 꼬불꼬불 지그재그로 올라가는 와인딩 산길도 있어요. 차로 수는 지나는 지역 교통량에 따라 구간별로 정해져요</b><span>프로 모드</span><b>점을 찍어 노선을 그리고, 차로 수·교량 형식·IC와 JC 모양·휴게소 위치를 직접 정해요</b><span>목표</span><b>전국 이동시간을 줄이고, 빨갛게 막히는 수도권을 순환선이나 우회 노선으로 풀어요</b><span>달리기</span><b>노선을 골라 3D로 운전해요. ↑↓ 속도, ←→ 차로, E로 휴게소·IC·JC</b><span>지도</span><b>두 손가락으로 끌어 이동, 집거나 휠로 확대해요</b></div>
+  <div class="kv" style="font-size:14px"><span>간편 모드</span><b>도시에서 도시로 쭉 그으면 터널·교량·IC·JC·휴게소가 자동으로 들어가요</b><span>설계 방식</span><b>그리기 전에 위쪽에서 골라요. 최신형은 교량·터널로 곧게(비쌈), 절약형은 평지로 돌아서(쌈), 하이브리드는 그 중간이에요. 국도에는 산을 꼬불꼬불 지그재그로 올라가는 와인딩 산길도 있어요. 차로 수는 지나는 지역 교통량에 따라 구간별로 정해져요</b><span>상세 모드</span><b>점을 찍어 노선을 그리고, 차로 수·교량 형식·IC와 JC 모양·휴게소 위치를 직접 정해요</b><span>목표</span><b>전국 이동시간을 줄이고, 빨갛게 막히는 수도권을 순환선이나 우회 노선으로 풀어요</b><span>달리기</span><b>노선을 골라 3D로 운전해요. ↑↓ 속도, ←→ 차로, E로 휴게소·IC·JC</b><span>지도</span><b>두 손가락으로 끌어 이동, 집거나 휠로 확대해요</b></div>
   <div class="btns"><button class="btn go" id="hTut">튜토리얼 따라 하기</button><button class="btn" id="hOk">바로 시작하기</button></div>`);
   $('hOk').onclick = () => { closeModal(); tutSeen(); };
   $('hTut').onclick = () => { closeModal(); tutStart(); };
 }
 
 // ---------- patch notes ----------
-const GAME_VER = 97;
+const GAME_VER = 98;
 const NOTES = [
-  ['12월 22일', 'v87~v97', [
+  ['12월 22일', 'v87~v98', [
+    '프로 모드 이름이 상세 모드로 바뀌었어요 (기능은 그대로)',
+    '교량 디테일: 기둥 위 고무 받침, 교량 양 끝 신축이음장치, 상판 배수구와 기둥 배수관, 교명주',
     '달리기 창에서 출발 지점(기점, IC, JC, 휴게소)을 고를 수 있어요. 창이 닫히거나 연결이 끊겨도 "이어 달리기"로 멈춘 곳 근처에서 다시 달려요',
     '튜토리얼과 패치노트가 게임 안에 들어왔어요 (도움말 → 튜토리얼 따라 하기, 위쪽 패치노트 버튼)',
     '와인딩 산길이 산비탈을 따라 붙어 가요. 교량으로 떠 있던 구간이 크게 줄었어요',
@@ -2425,7 +2427,7 @@ const NOTES = [
     '운전석 계기판과 중앙 화면, 자동·수동 변속(G, Z·X)']],
   ['12월 17~18일', 'v1~v45', [
     '실제 지형을 바탕으로 한 한반도 지도, 도시·강·도 경계',
-    '간편·프로 설계 모드, 예산과 이동시간 점수, 수도권 정체 표시',
+    '간편·프로(지금의 상세) 설계 모드, 예산과 이동시간 점수, 수도권 정체 표시',
     '3D 주행과 다른 차들의 교통 흐름',
     '쌍굴 터널, 톨게이트와 하이패스, IC·JC 램프, 휴게소',
     '초록 이정표(노선번호 방패, 영문, 출구번호), 휴게소·차로감소 예고, 거리표, 과속 카메라',
@@ -3570,6 +3572,11 @@ const MATS = () => ({
   nwPost: new THREE.MeshLambertMaterial({ color: 0xe3e6e8 }),
   gal: new THREE.MeshPhongMaterial({ color: 0xc9ced2, specular: 0x9aa2a8, shininess: 60 }),
   pier: new THREE.MeshLambertMaterial({ color: 0xbdb8ae }),
+  brg: new THREE.MeshLambertMaterial({ color: 0x2c2c2e }), // rubber bridge bearings
+  xjoint: new THREE.MeshPhongMaterial({ color: 0x7a8086, specular: 0x999999, shininess: 50 }), // expansion joint steel
+  drainP: new THREE.MeshLambertMaterial({ color: 0x6d7276 }),
+  grate: new THREE.MeshLambertMaterial({ color: 0x26292b }),
+  stoneP: new THREE.MeshLambertMaterial({ color: 0xc7bfae }), // 교명주
   pierT: new THREE.MeshLambertMaterial({ color: 0xd2cec5 }),
   lamp: new THREE.MeshBasicMaterial({ color: 0xf4fbff }),
   lampS: new THREE.MeshBasicMaterial({ color: 0xffb04a }), // 국도 tunnels: high-pressure sodium lamps
@@ -4393,7 +4400,11 @@ function buildBridge(R, b) {
   const [ka, kb] = bridgeSpans(R, b), hw = R.HW[clamp((ka + kb) >> 1, 0, R.M - 1)], L = R.S[kb] - R.S[ka];
   const gnd = k => Math.max(-60, G.surf(R.X[k], R.Z[k]));
   // a tall valley viaduct gets one slender column per carriageway with a flared head
-  const pier = (k, big) => G.defer.push(() => pier0(k, big)), pier0 = (k, big) => { const sp = R.SEP ? R.SEP[k] : 0, pp = l => PK(R, k, l); if (G.onRoad(R.X[k], R.Z[k], R.Y[k], R) || [-1, 1].some(sd => { const q = pp(sd * hw * 0.55); return G.onRoad(q[0], q[2], R.Y[k], R); })) return; const top = R.Y[k] - 2.4, bot = gnd(k) - 2; if (top - bot < 1) return; const yaw = Math.atan2(R.FX[k], R.FZ[k]); if (!big && top - bot > 22) { const hh = top - bot, al = 2.6 + hh * 0.012, ac = Math.min(hw * 0.62, 3.6 + hh * 0.018); for (const sd of [-1, 1]) { const q = pp(sd * hw * 0.5); ibox('pierT', q[0], (top - 3 + bot) / 2, q[2], ac, top - 3 - bot, al, yaw); ibox('pierT', q[0], top - 1.5, q[2], Math.min(hw * 0.95, ac * 1.75), 3, al + 0.6, yaw); ibox('pierT', q[0], bot + 1, q[2], ac + 3, 2, al + 3, yaw); } return; } for (const sd of [-1, 1]) { const q = pp(sd * hw * 0.55); ibox('pier', q[0], (top + bot) / 2, q[2], big ? 4 : 2.4, top - bot, big ? 4 : 2.4, yaw); } if (sp < 0.5) ibox('pier', R.X[k], top - 0.8, R.Z[k], 2 * hw * 0.8, 1.6, 2.6, yaw); else for (const sd of [-1, 1]) { const q = pp(sd * hw * 0.5); ibox('pier', q[0], top - 0.8, q[2], hw * 0.85, 1.6, 2.6, yaw); } };
+  const pier = (k, big) => G.defer.push(() => pier0(k, big)), pier0 = (k, big) => { kNow = k; const sp = R.SEP ? R.SEP[k] : 0, pp = l => PK(R, k, l); if (G.onRoad(R.X[k], R.Z[k], R.Y[k], R) || [-1, 1].some(sd => { const q = pp(sd * hw * 0.55); return G.onRoad(q[0], q[2], R.Y[k], R); })) return; const top = R.Y[k] - 2.4, bot = gnd(k) - 2; if (top - bot < 1) return; const yaw = Math.atan2(R.FX[k], R.FZ[k]); if (!big && top - bot > 22) { const hh = top - bot, al = 2.6 + hh * 0.012, ac = Math.min(hw * 0.62, 3.6 + hh * 0.018); for (const sd of [-1, 1]) { const q = pp(sd * hw * 0.5); ibox('pierT', q[0], (top - 3 + bot) / 2, q[2], ac, top - 3 - bot, al, yaw); ibox('pierT', q[0], top - 2.0, q[2], Math.min(hw * 0.95, ac * 1.75), 3, al + 0.6, yaw); brg(q, sd * hw * 0.5, [-0.25, 0.25], yaw); ibox('pierT', q[0], bot + 1, q[2], ac + 3, 2, al + 3, yaw); } return; } for (const sd of [-1, 1]) { const q = pp(sd * hw * 0.55); ibox('pier', q[0], (top + bot) / 2, q[2], big ? 4 : 2.4, top - bot, big ? 4 : 2.4, yaw); } if (sp < 0.5) { ibox('pier', R.X[k], top - 1.3, R.Z[k], 2 * hw * 0.8, 1.6, 2.6, yaw); brg(null, 0, [-0.6, -0.2, 0.2, 0.6], yaw); } else for (const sd of [-1, 1]) { const q = pp(sd * hw * 0.5); ibox('pier', q[0], top - 1.3, q[2], hw * 0.85, 1.6, 2.6, yaw); brg(q, sd * hw * 0.5, [-0.25, 0.25], yaw); }
+    if (k % 2 === 0) for (const sd of [-1, 1]) { const q = pp(sd * (hw * 0.55 + 1.35)); ibox('drainP', q[0], (top + bot) / 2, q[2], 0.22, top - bot, 0.22, yaw); } }; // every other pier carries a drainpipe down its outer face
+  // the deck rests on rubber bearings on top of each pier cap (the cap stops 0.3 m short of the deck so they show)
+  const brg = (q, l0, fr, yaw) => { for (const f of fr) { const t = PK(R, kNow, l0 + f * hw); ibox('brg', t[0], R.Y[kNow] - 2.75, t[2], 0.9, 0.3, 0.9, yaw); } };
+  let kNow = 0;
   const kAtS = s => idxAt(R, s)[0];
   let mainA = 1e9, mainB = -1e9;
   const P = (k, lat, dy) => PK(R, k, lat, dy);
@@ -4455,6 +4466,10 @@ function buildBridge(R, b) {
   const step = b.type === '거더교' ? 4 : 5;
   let lastP = -99; // tall viaducts get longer spans
   for (let k = ka + 2; k <= kb - 2; k++) { if (R.S[k] > mainA && R.S[k] < mainB) continue; const tall = R.Y[k] - gnd(k) > 26 && b.type === '거더교'; if (k - lastP < (tall ? 6 : step)) continue; pier(k, false); lastP = k; }
+  // expansion joints: a dark steel strip across each carriageway at both ends of the deck; stone name posts at the four corners
+  for (const k of [ka, kb]) { const yaw = Math.atan2(R.FX[k], R.FZ[k]); for (const sd of [-1, 1]) { const q = PK(R, k, sd * hw * 0.5, 0.05); ibox('xjoint', q[0], q[1], q[2], hw * 0.98, 0.04, 0.7, yaw); const c = PK(R, clamp(k + (k === ka ? -2 : 2), 0, R.M - 1), sd * (hw + 1.4), 0.6); ibox('stoneP', c[0], c[1], c[2], 0.8, 1.2, 0.8, yaw); } }
+  // deck drains: small grates along the outer edges
+  for (let k = ka + 3; k <= kb - 3; k += 4) { const yaw = Math.atan2(R.FX[k], R.FZ[k]); for (const sd of [-1, 1]) { const q = PK(R, k, sd * (hw - 0.35), 0.03); ibox('grate', q[0], q[1], q[2], 0.4, 0.03, 0.9, yaw); } }
   // name plates both ends
   for (const [k, dir] of [[ka, 1], [kb, -1]]) {
     const sd = dir; const l = sd * (hw + 1.5), p = P(clamp(k - dir * 3, 0, R.M - 1), l, 2.2);
