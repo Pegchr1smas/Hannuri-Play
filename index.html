@@ -2515,8 +2515,8 @@ function muralMat(th) { // LED ceiling pictures: u runs across the vault, v alon
 function chevPanelMat() { // 갈매기 painted straight on the median: black, yellow, black, yellow, black chevrons pointing along +u, no backing
   const t = simpleTex(512, 128, (x, w, h) => {
     x.clearRect(0, 0, w, h);
-    // eight chevrons touching nose to tail (black, yellow, ...), drawn so the strip tiles with no seam: >>>>>>>>
-    for (let q = -2; q < 9; q++) { const x0 = q * 64, d = 58, th = 64; x.fillStyle = ((q % 2) + 2) % 2 ? '#ffc21a' : '#151515';
+    // one group of five chevrons touching nose to tail (black, yellow, black, yellow, black): >>>>>
+    for (let q = 0; q < 5; q++) { const x0 = 20 + q * 80, d = 58, th = 80; x.fillStyle = q % 2 ? '#ffc21a' : '#151515';
       x.beginPath(); x.moveTo(x0, 2); x.lineTo(x0 + th, 2); x.lineTo(x0 + th + d, h / 2); x.lineTo(x0 + th, h - 2); x.lineTo(x0, h - 2); x.lineTo(x0 + d, h / 2); x.closePath(); x.fill(); }
   }, true);
   return new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.5, emissive: 0x3a3a3a, emissiveMap: t, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
@@ -2622,7 +2622,7 @@ function roadsideRails(R, ga, gb, sd) {
     for (const [q, dir] of [[a, -1], [b, 1]]) if (q > 0 && q < cls.length - 1) capEnd(R, R.S[ga + q], dir, sd, R.HW[ga + q] - 0.1, TB_UP, 0.155); }
   for (const [a, b] of runsOf(3)) sweepVar('railG', routeFrames(R, ga + a, ga + b), i => railShape(WBP, R.HW[ga + a + i] - 0.1, sd, TB_TOP), 4, true);
   { // a modern expressway on a high bank across flat ground gets a noise wall behind the rail (more often near villages)
-    const sbK = k => R.ST[k] === 0 && !R.rz[k] && urbanAt(R.X[k], R.Z[k]) > 0.1, sbNear = k => { for (let j = Math.max(0, k - 5); j <= Math.min(R.M - 1, k + 5); j++) if (sbK(j)) return true; return false; };
+    const sbK = k => sbarK(R, k) || (R.ST[k] === 0 && !R.rz[k] && urbanAt(R.X[k], R.Z[k]) > 0.1), sbNear = k => { for (let j = Math.max(0, k - 5); j <= Math.min(R.M - 1, k + 5); j++) if (sbK(j)) return true; return false; };
     const hs = []; for (let k = ga; k <= gb; k++) { posAt(R, R.S[k], sd * (R.HW[k] + 10), o); hs.push(R.Y[k] - sampleH(o.x / CELL, o.z / CELL)); }
     let st = -1; for (let i = 0; i <= hs.length; i++) { const k = ga + i, on = i < hs.length && hs[i] > 3.8 && styleKAt(R, k) === 'modern' && !sbNear(k); /* the tall town noise barrier (sbar) already stands there */ if (on && st < 0) st = i; if (!on && st >= 0) { const a = ga + st, b = ga + i - 1; st = -1; if (R.S[b] - R.S[a] < 200) continue;
       const m = (a + b) >> 1, hsh = ((R.r.id || 1) * 104729 + a * 17 + (sd > 0 ? 5 : 0)) % 100, urb = urbanAt(R.X[m], R.Z[m]); if (!(urb > 0.04 ? hsh < 60 : hsh < 8)) continue; // mostly where people live nearby
@@ -2755,6 +2755,12 @@ function destLine(x, ko, X, cy, maxW, big) { // Korean name with the romanized n
 }
 function distTxt(m) { return m >= 1000 ? (m / 1000).toFixed(m % 1000 ? 1 : 0) + 'km' : Math.round(m / 100) * 100 + 'm'; }
 const SIGN_DRAW = {
+  gore(x, w, h, o) { // 나가는곳: at the nose where an exit ramp splits off, white "나가는곳 / EXIT" and a slanted arrow on green
+    signBase(x, w, h, '#0a6b45'); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.textAlign = 'left';
+    fitText(x, '나가는곳', w * 0.6, h * 0.34); x.fillText('나가는곳', w * 0.07, h * 0.38);
+    fitText(x, 'EXIT', w * 0.4, h * 0.2, 700); x.fillText('EXIT', w * 0.07, h * 0.72);
+    arrowUR(x, w * 0.84, h * 0.5, h * 0.3);
+  },
   ic(x, w, h, o) { // exit advance sign as on Korean expressways: row 1 destination (Korean big, English small beside it) with a ↗ arrow, row 2 route shield + nearby sight or town, distance bottom right
     signBase(x, w, h); const pad = w * 0.045, big = h * 0.27, y1 = h * 0.36;
     x.fillStyle = '#fff'; x.textBaseline = 'alphabetic'; x.textAlign = 'left';
@@ -3504,6 +3510,13 @@ function finishBuckets(world) {
     tbar: new THREE.MeshBasicMaterial({ map: tbarTex, side: THREE.DoubleSide }),
     lrail: new THREE.MeshBasicMaterial({ map: lrailTex, alphaTest: 0.5, side: THREE.DoubleSide }),
     nwBrown: new THREE.MeshLambertMaterial({ map: nwBrownTex, side: THREE.DoubleSide }),
+    // 낙석방지: green chain-link netting on galvanized posts, and the cut rock face behind it (grey strata), benches in grass
+    rfNet: new THREE.MeshLambertMaterial({ map: simpleTex(64, 64, (x, w, h) => { x.clearRect(0, 0, w, h); x.strokeStyle = '#2f7a46'; x.lineWidth = 3; for (let q = -w; q < w * 2; q += 16) { x.beginPath(); x.moveTo(q, 0); x.lineTo(q + h, h); x.stroke(); x.beginPath(); x.moveTo(q + h, 0); x.lineTo(q, h); x.stroke(); } x.fillStyle = '#c9ced2'; x.fillRect(0, 0, w, 3); x.fillRect(0, h / 2 - 1, w, 2); }, true), transparent: true, alphaTest: 0.35, side: THREE.DoubleSide }),
+    rfBar: new THREE.MeshLambertMaterial({ color: 0xc9ced2, side: THREE.DoubleSide }),
+    cutRock: new THREE.MeshLambertMaterial({ map: simpleTex(128, 128, (x, w, h) => { x.fillStyle = '#8f877a'; x.fillRect(0, 0, w, h); let sd = 7; const r = () => (sd = (sd * 9301 + 49297) % 233280) / 233280;
+      for (let i = 0; i < 260; i++) { const g = 105 + r() * 60 | 0; x.fillStyle = `rgb(${g},${g - 6},${g - 16})`; x.fillRect(r() * w, r() * h, 3 + r() * 14, 2 + r() * 5); }
+      x.fillStyle = 'rgba(50,46,40,.35)'; for (let y = 6; y < h; y += 13 + r() * 10) x.fillRect(0, y, w, 2); x.fillStyle = 'rgba(70,120,60,.35)'; for (let i = 0; i < 40; i++) x.fillRect(r() * w, r() * h, 4 + r() * 8, 3 + r() * 4); }, true), side: THREE.DoubleSide }),
+    cutGrass: new THREE.MeshLambertMaterial({ color: 0x5d8a40, side: THREE.DoubleSide }),
     nwGlass: new THREE.MeshLambertMaterial({ color: 0xcfe4ee, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }),
     nwFrame: new THREE.MeshLambertMaterial({ color: 0xe8ebed, side: THREE.DoubleSide }),
     bayF: new THREE.MeshBasicMaterial({ color: 0x46494d, side: THREE.DoubleSide }),
@@ -3683,10 +3696,10 @@ function buildRoute(R) {
       for (const sd of [-1, 1]) sweep('mstripe' + g, F, [[sd * 0.168, 0.74, 0], [sd * 0.1435, 1.0, 1]], 150);
       for (const sd of [-1, 1]) sweep('mtop' + g, F, [[sd * 0.12, 1.275, 0], [sd * 1e-4, 1.275, 1]]);
       // yellow/black 갈매기 chevrons on sharp curves, pointing the way each carriageway drives
-      // (도로안전시설 지침 곡선부 R<1,000: black and yellow chevrons painted nose to tail along the barrier, over the coloured line)
-      // one unbroken run of chevrons along the whole curve, a little taller than the coloured band
+      // (도로안전시설 지침 곡선부 R<1,000: groups of black and yellow chevrons painted on the barrier, over the coloured line)
+      // groups of five touching chevrons (>>>>>) with a gap between groups, a little taller than the coloured band
       for (const [ca, cb] of cvRuns(a, b)) { const o = {}, fl = y => 0.2 - 0.08 * (y - 0.36) / 0.91 + 0.012, y0 = 0.54, y1 = 1.18, LQ = 2.6;
-        for (let ss = R.S[ca] + 1; ss + LQ <= R.S[cb] - 1; ss += LQ) for (const sd of [-1, 1]) {
+        for (let ss = R.S[ca] + 1; ss + LQ <= R.S[cb] - 1; ss += 5.2) for (const sd of [-1, 1]) {
           const P = (q, y) => { posAt(R, q, sd * fl(y), o); return [o.x, o.y + y, o.z]; }, uv = sd > 0 ? [0, 0, 1, 0, 1, 1, 0, 1] : [1, 0, 0, 0, 0, 1, 1, 1];
           quad('mchevP', P(ss, y0), P(ss + LQ, y0), P(ss + LQ, y1), P(ss, y1), uv); } }
     }
@@ -3708,7 +3721,7 @@ function buildRoute(R) {
       for (const sd of [-1, 1]) {
         sweepVar('slope', F, i => { const hw = R.HW[a + i]; return [[sd * (hw - 0.05), -0.01, 0], [sd * (hw + 0.6), -0.05, 0.06], [sd * (hw + 9), -7, 1]]; }, 20, true);
         for (const [ga, gb] of subRuns(a, b)) {
-          roadsideRails(R, ga, gb, sd);
+          roadsideRails(R, ga, gb, sd); cutSlope(R, ga, gb, sd);
         }
       }
     }
@@ -3788,6 +3801,59 @@ function guideArrow(A, B, d) {
   quad('tpaint', P(-1.6, -0.09), P(-1.6, 0.09), P(0.35, 0.09), P(0.35, -0.09));
   quad('tpaint', P(0.2, -0.2), P(0.2, 0.2), P(1.2, 0.02), P(1.2, -0.02));
 }
+// 방음벽 along a town (and now and then a village): a concrete barrier with absorbing panels and a clear top row on it
+const villageWall = (R, k) => ((((R.r && R.r.id) || 1) * 2654435761 + Math.floor(R.S[k] / 500) * 40503) >>> 0) % 100 < 45;
+function sbarK(R, k) { if (R.ST[k] !== 0 || R.rz[k]) return false; const u = urbanAt(R.X[k], R.Z[k]); return u > 0.12 || (u > 0.05 && villageWall(R, k)); }
+function townWall(R, a, b) {
+  const F = routeFrames(R, a, b), town = urbanAt(R.X[(a + b) >> 1], R.Z[(a + b) >> 1]) > 0.12, RH = 1.1, y0 = 1.0, brown = town ? 2 : 1, top = y0 + (brown + 1) * RH;
+  for (const sd of [-1, 1]) {
+    const L = (i, d) => sd * (R.HW[a + i] + d);
+    sweepVar('concrete', F, i => [[L(i, 0.85), -0.3, 0], [L(i, 0.85), y0, 0.3], [L(i, 1.35), y0, 0.6], [L(i, 1.35), -0.3, 1]], 4, true);
+    for (let q = 0; q < brown; q++) sweepVar('nwBrown', F, i => [[L(i, 1.1), y0 + q * RH, 0], [L(i, 1.1), y0 + (q + 1) * RH, 1]], 2, true);
+    sweepVar('nwGlass', F, i => [[L(i, 1.1), y0 + brown * RH, 0], [L(i, 1.1), top, 1]], 2, true);
+    for (let q = 0; q <= brown + 1; q++) { const y = q === 0 ? y0 : y0 + q * RH - 0.08; sweepVar('nwFrame', F, i => [[L(i, 1.13), y, 0], [L(i, 1.13), y + 0.09, 1]], 4, true); }
+    const o = {}; for (let ss = Math.ceil(R.S[a] / 2) * 2; ss <= R.S[b]; ss += 2) { posAt(R, ss, sd * (hwAt(R, ss) + 1.1), o); ibox('nwPost', o.x, o.y + (y0 + top) / 2, o.z, 0.12, top - y0, 0.18, Math.atan2(o.fx, o.fz)); }
+  }
+}
+// a deep cut through a hillside (the natural ground well above the road beside it): the rock face cut back in two steps
+// with a grass bench between, and a 낙석방지 fence on a low concrete footing at the foot of the slope (expressways and 국도)
+function cutSlope(R, ga, gb, sd) {
+  const o = {}, n = gb - ga + 1; if (n < 6 || !R.tunEnds) return;
+  const nat = k => { let m = -1e9; for (const l of [9, 16, 24]) { posAt(R, R.S[k], sd * (R.HW[k] + l), o); m = Math.max(m, sampleH(o.x / CELL, o.z / CELL) - R.Y[k]); } return m; };
+  const dTun = ss => { let d = 1e9; for (const e of R.tunEnds) d = Math.min(d, Math.abs(e - ss)); return d; };
+  const raw = []; for (let k = ga; k <= gb; k++) raw.push(R.rz[k] || dTun(R.S[k]) < 45 ? -1e9 : nat(k));
+  const hc = raw.map((_, i) => { let m = 1e9; for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) m = Math.min(m, raw[j]); return m; }); // a short dip breaks nothing, a short rise makes no cut
+  let st = -1; const runs = [];
+  for (let i = 0; i <= n; i++) { const on = i < n && hc[i] > 6; if (on && st < 0) st = i; if (on || st < 0) continue;
+    const a = ga + st, b = ga + i - 1; st = -1; if (R.S[b] - R.S[a] < 80) continue; runs.push([a, b]);
+    (R.bankNW = R.bankNW || []).push([R.S[a], R.S[b], sd]); } // signs keep clear of the fence as of a bank wall
+  if (runs.length) G.defer.push(() => { // built once the local roads are laid: the cut stays clear of any road beside or over it
+    const PG = new Map(), pk = (x, z) => Math.floor(x / 40) * 100000 + Math.floor(z / 40), put = (x, z, r) => { const k = pk(x, z); let q = PG.get(k); if (!q) PG.set(k, q = []); q.push(x, z, r); };
+    if (G.lnet) for (const e of G.lnet.edges) if (e.pts) for (const p of e.pts) put(p[0], p[2], (p[3] || 4) + 10);
+    for (const P of G.rampPaths || []) for (const p of P) put(p[0], p[2], 16);
+    const near = (x, z) => { const cx = Math.floor(x / 40), cz = Math.floor(z / 40); for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const q = PG.get((cx + dx) * 100000 + cz + dz); if (q) for (let t = 0; t < q.length; t += 3) if (Math.hypot(q[t] - x, q[t + 1] - z) < q[t + 2]) return true; } return false; };
+    for (const [ra, rb] of runs) { let s2 = -1;
+      for (let k = ra; k <= rb + 1; k++) { let ok = k <= rb; if (ok) for (const l of [3, 8, 16, 26, 38]) { posAt(R, R.S[k], sd * (R.HW[k] + l), o); if (near(o.x, o.z)) { ok = false; break; } }
+        if (ok && s2 < 0) s2 = k; if (ok || s2 < 0) continue; const a = s2, b = k - 1; s2 = -1; if (R.S[b] - R.S[a] >= 60) cutBuild(R, a, b, sd, hc, ga); } }
+  });
+}
+function cutBuild(R, a, b, sd, hc, ga) {
+  const o = {}, F = routeFrames(R, a, b), m = b - a + 1, H = []; for (let j = 0; j < m; j++) { const t = Math.min(j, m - 1 - j); H.push(clamp(hc[a - ga + j] * 0.85, 3, 15) * Math.min(1, t / 4 + 0.15)); }
+  const e = j => R.HW[a + j] + 2.8, e0 = j => R.HW[a + j] + 4.3, L = l => sd * l, h1 = j => H[j] * 0.48;
+  sweepVar('cutRock', F, j => [[L(e0(j)), -0.2, 0], [L(e0(j) + 0.65 * h1(j)), h1(j), h1(j) / 6]], 6, true);
+  sweepVar('cutGrass', F, j => [[L(e0(j) + 0.65 * h1(j)), h1(j), 0], [L(e0(j) + 0.65 * h1(j) + 1.6), h1(j) + 0.05, 1]], 6, true);
+  sweepVar('cutRock', F, j => { const x0 = e0(j) + 0.65 * h1(j) + 1.6; return [[L(x0), h1(j) + 0.05, 0], [L(x0 + 0.65 * (H[j] - h1(j))), H[j], (H[j] - h1(j)) / 6]]; }, 6, true);
+  // above the cut the hillside rolls back down to the ground left round it, gently, so it reads as the hill the road was cut through
+  sweepVar('cutGrass', F, j => { const x1 = e0(j) + 0.65 * H[j] + 1.6, Hj = H[j]; return [[L(x1), Hj, 0], [L(x1 + 2 + Hj * 0.6), Hj - 0.6, 0.2], [L(x1 + 4 + Hj * 1.8), Hj * 0.55, 0.5], [L(x1 + 6 + Hj * 3.4), Hj * 0.15, 0.8], [L(x1 + 8 + Hj * 4.6), -0.6, 1]]; }, 6, true);
+  // the fence: footing, netting with a top and middle rail, posts every 3 m, a back brace every 15 m
+  sweepVar('concrete', F, j => [[L(e(j) - 0.22), -0.3, 0], [L(e(j) - 0.22), 0.55, 0.3], [L(e(j) + 0.2), 0.55, 0.6], [L(e(j) + 0.2), -0.3, 1]], 4, true);
+  sweepVar('rfNet', F, j => [[L(e(j)), 0.55, 0], [L(e(j)), 3.55, 3]], 0.75, true);
+  for (const y of [3.5, 2.05]) sweepVar('rfBar', F, j => [[L(e(j) + 0.02), y, 0], [L(e(j) + 0.02), y + 0.07, 1]], 4, true);
+  let q = 0; for (let ss = Math.ceil(R.S[a] / 3) * 3; ss <= R.S[b]; ss += 3, q++) { const hw = hwAt(R, ss); posAt(R, ss, sd * (hw + 2.8), o); const yaw = Math.atan2(o.fx, o.fz);
+    ibox('gal', o.x, o.y + 0.55 + 1.6, o.z, 0.13, 3.2, 0.13, yaw);
+    if (q % 5 === 2) { const p2 = posAt(R, ss, sd * (hw + 4.0), {}); ibeam('gal', [o.x, o.y + 3.0, o.z], [p2.x, p2.y + 0.4, p2.z], 0.1); } }
+  (G.cutAt = G.cutAt || []).push([R, R.S[a], R.S[b], sd]);
+}
 function styleKAt(R, k) { if (!R.stA) R.stA = R.r && R.r.pts ? styleArr(R.r, R.r.pts.length) : []; return R.stA.length ? R.stA[clamp(Math.round(k / SUB), 0, R.stA.length - 1)] : 'hybrid'; }
 function urbanAt(x, z) { const i = clamp(Math.round(x / CELL), 0, W - 1), j = clamp(Math.round(z / CELL), 0, H - 1); return MAP.urban[j * W + i]; }
 function buildRoadside(R) {
@@ -3823,9 +3889,9 @@ function buildRoadside(R) {
   }
   // 3) sound barriers in built-up areas, 4) median street lights near towns and interchanges
   let run = -1;
-  const flush = (a, b) => { if (b - a < 4) return; for (const sd of [-1, 1]) sweepVar('sbar', routeFrames(R, a, b), i => { const l = sd * (R.HW[a + i] + 1.1); return [[l, 0, 0], [l, 5.5, 1]]; }, 4, true); };
+  const flush = (a, b) => { if (b - a < 4) return; townWall(R, a, b); };
   for (let k = 0; k < M; k++) {
-    const ok = R.ST[k] === 0 && !R.rz[k] && urbanAt(R.X[k], R.Z[k]) > 0.12 && k > 4 && k < M - 4;
+    const ok = sbarK(R, k) && k > 4 && k < M - 4;
     if (ok && run < 0) run = k; if ((!ok || k === M - 1) && run >= 0) { flush(run, k - 1); run = -1; }
   }
   // street lights stand on the outer edge of each carriageway (as on Korean roads), staggered left and right,
@@ -3839,7 +3905,7 @@ function buildRoadside(R) {
       ibox('pole', bp[0], bp[1] + 1.0 + 4.6, bp[2], 0.2, 9.2, 0.2); ibeam('pole', [bp[0], bp[1] + 10.2, bp[2]], [ap[0], ap[1] + 10.5, ap[2]], 0.11);
       ibox('slamp', ap[0], ap[1] + 10.35, ap[2], 0.45, 0.18, 1.1, Math.atan2(R.FX[k], R.FZ[k])); (G.pools = G.pools || []).push([ap[0], ap[1] + 0.07, ap[2], 13]); continue; }
     const sd = ((k / 3) | 0) % 2 ? 1 : -1; // a pole every ~37 m, alternating sides
-    const hw = R.HW[k], urb = urbanAt(R.X[k], R.Z[k]) > 0.12, bp = PK(R, k, sd * (hw + (urb ? 1.6 : 1.0))), ap = PK(R, k, sd * (hw - 2.2));
+    const hw = R.HW[k], urb = sbarK(R, k) || urbanAt(R.X[k], R.Z[k]) > 0.12, bp = PK(R, k, sd * (hw + (urb ? 1.6 : 1.0))), ap = PK(R, k, sd * (hw - 2.2));
     ibox('pole', bp[0], bp[1] + 5.2, bp[2], 0.2, 10.4, 0.2);
     ibeam('pole', [bp[0], bp[1] + 10.2, bp[2]], [ap[0], ap[1] + 10.5, ap[2]], 0.11);
     ibox('slamp', ap[0], ap[1] + 10.35, ap[2], 0.45, 0.18, 1.1, Math.atan2(R.FX[k], R.FZ[k])); (G.pools = G.pools || []).push([ap[0], ap[1] + 0.07, ap[2], 13]);
@@ -4156,7 +4222,7 @@ function buildFacilities(R) {
   const lastSign = { 1: [], '-1': [] };
   const clearToll = (d, s) => { for (const T of R.tolls || []) if (T.sc !== null && Math.abs(s - T.sc) < TZ_L + 15) return T.sc - d * (TZ_L + 25); return s; }; // signs never stand inside a toll plaza
   // where a sound barrier runs (built-up areas), roadside signs stand inside it; on a bridge they sit on the parapet
-  const sbarAt = s => { for (const u of [-25, 0, 25]) { const k = idxAt(R, clamp(s + u, 0, R.len))[0]; if (R.ST[k] === 0 && !R.rz[k] && urbanAt(R.X[k], R.Z[k]) > 0.12) return true; } return false; };
+  const sbarAt = s => { for (const u of [-25, 0, 25]) { const k = idxAt(R, clamp(s + u, 0, R.len))[0]; if (sbarK(R, k)) return true; } return false; };
   const nwOn = (s, d) => (R.bankNW || []).some(([a, b, sd]) => (d === undefined || sd === d) && s > a - 30 && s < b + 30); // a noise wall on a high bank (roadsideRails)
   const foot = (s, L, w) => { const hw = hwAt(R, s), k = idxAt(R, s)[0]; if (R.ST[k] === 2) return { L: hw + 0.28, b: 1.0 }; if (sbarAt(s) || nwOn(s)) return { L: Math.min(L, hw + 0.95 - w / 2), b: 0 }; return { L, b: 0 }; };
   const span = (s, d, l0, l1, step = 4) => { const out = [], n = Math.max(1, Math.ceil(Math.abs(l1 - l0) / step)); for (let i = 0; i <= n; i++) { const c = P(s, d * (l0 + (l1 - l0) * i / n), 0); out.push([c[0], c[2]]); } return out; };
@@ -4388,6 +4454,17 @@ function buildTapers() {
       const RF = outer.map((v, i) => ({ x: v[0], y: v[1] - 0.025, z: v[2], rx: -v[4] * sd, ry: 0, rz: v[3] * sd, ux: 0, uy: 1, uz: 0, s: i * 5 }));
       const RF2 = RF.map(f => ({ ...f, x: f.x - f.rx * 0.1, z: f.z - f.rz * 0.1 }));
       sweep('rail', RF2, wbShape(0, 1), 4); wbPostsF(RF2, 0, 1, 'refW');
+      if (dir === sd) { // an exit (the ramp leaves ahead of the traffic on this side): a 나가는곳 sign in the gore, where ramp and road have parted
+        const step = end === 0 ? 1 : -1, oo = {};
+        for (let i = end, n2 = 0; i >= 0 && i < P.length && n2 < 60; i += step, n2++) { const pp = P[i];
+          let bk2 = bk, bd = 1e9; for (let k = Math.max(0, bk - 30); k <= Math.min(R.M - 1, bk + 30); k++) { const d2 = Math.hypot(pp[0] - R.X[k], pp[2] - R.Z[k]); if (d2 < bd) { bd = d2; bk2 = k; } }
+          const la2 = Math.abs((pp[0] - R.X[bk2]) * -R.FZ[bk2] + (pp[2] - R.Z[bk2]) * R.FX[bk2]) - (R.SEP ? R.SEP[bk2] : 0) - R.HW[bk2], gap = la2 - 3.0;
+          if (gap < 3.2) continue; if (gap > 14 || R.ST[bk2] !== 0) break;
+          const sG = R.S[bk2] + ((pp[0] - R.X[bk2]) * R.FX[bk2] + (pp[2] - R.Z[bk2]) * R.FZ[bk2]); posAt(R, clamp(sG, 0, R.len), sd * (R.HW[bk2] + gap * 0.5), oo);
+          const y0 = Math.max(oo.y, G.surf ? G.surf(oo.x, oo.z) : oo.y);
+          addSign({ kind: 'gore', x: oo.x, y: y0 + 1.75 + 0.55, z: oo.z, nx: -oo.fx * sd, nz: -oo.fz * sd, w: 1.9, h: 1.1, depth: 0.06, o: {}, pole: { b: y0 - 0.3, w: 0.12, t: y0 + 2.85 } });
+          break; }
+      }
       break;
     }
   }
