@@ -2754,7 +2754,30 @@ function destLine(x, ko, X, cy, maxW, big) { // Korean name with the romanized n
   const en = romanize(ko); fitText(x, en, maxW, big * 0.42, 700); x.fillText(en, X, cy + big * 0.45);
 }
 function distTxt(m) { return m >= 1000 ? (m / 1000).toFixed(m % 1000 ? 1 : 0) + 'km' : Math.round(m / 100) * 100 + 'm'; }
+const VMS_MSG = [ // 도로전광표지: a small orange line, then a big line in two colours
+  ['과속차량 이동단속중', '감속', '안전운행'], ['졸음운전 사고 잇따라', '졸리면', '쉬어가세요'], ['전방 공사중 2km', '차로변경', '주의'],
+  ['안개 잦은 구간', '감속', '전조등 켜기'], ['화물차 지정차로 준수', '지정차로', '지켜주세요'], ['터널 안 차로변경 금지', '차로유지', '안전운전'],
+  ['전방 사고처리중', '서행', '갓길 비우기'], ['졸음쉼터 3km', '잠깐', '쉬었다 가세요'], ['결빙 주의 구간', '감속', '거리유지'],
+  ['뒷좌석도 안전띠', '모든 좌석', '안전띠 착용'], ['운전 중 휴대폰 금지', '전방', '주시'], ['앞차와 100m 거리유지', '꼬리물기', '그만'],
+  ['한누리 고속도로를 이용해 주셔서 감사합니다', '즐거운', '여행되세요'], ['고장 시 비상등 켜고', '가드레일 밖', '대피'], ['2차 사고 예방', '트렁크 열고', '대피하기']];
 const SIGN_DRAW = {
+  vms(x, w, h, o) { // a black LED board: an orange line over a big red word and a big green word, lit as dots
+    x.fillStyle = '#0c0d0e'; x.fillRect(0, 0, w, h); x.strokeStyle = '#3c4045'; x.lineWidth = w * 0.012; x.strokeRect(x.lineWidth / 2, x.lineWidth / 2, w - x.lineWidth, h - x.lineWidth);
+    const M = VMS_MSG[(o.msg || 0) % VMS_MSG.length]; x.textBaseline = 'middle'; x.textAlign = 'center';
+    x.shadowBlur = 8; x.fillStyle = x.shadowColor = '#ff9a2a'; fitText(x, M[0], w * 0.86, h * 0.24, 700); x.fillText(M[0], w / 2, h * 0.3);
+    fitText(x, M[1], w * 0.36, h * 0.36, 900); const a = x.measureText(M[1]).width; fitText(x, M[2], w * 0.5, h * 0.36, 900); const b = x.measureText(M[2]).width, gap = w * 0.06, x0 = w / 2 - (a + gap + b) / 2;
+    x.textAlign = 'left'; fitText(x, M[1], w * 0.36, h * 0.36, 900); x.fillStyle = x.shadowColor = '#ff2a2a'; x.fillText(M[1], x0, h * 0.68);
+    fitText(x, M[2], w * 0.5, h * 0.36, 900); x.fillStyle = x.shadowColor = '#3dff5a'; x.fillText(M[2], x0 + a + gap, h * 0.68); x.shadowBlur = 0;
+    x.fillStyle = 'rgba(0,0,0,.55)'; for (let q = 0; q < h; q += 4) x.fillRect(0, q, w, 1.5); for (let q = 0; q < w; q += 4) x.fillRect(q, 0, 1.5, h); // the LED grid
+  },
+  kmpostT(x, w, h, o) { // 거리표 in a tunnel: a blue strip with the tunnel's name over the usual green km and white tenths
+    const tb = h * 0.24; x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.fillStyle = '#1d4fa8'; x.fillRect(w * 0.05, w * 0.05, w * 0.9, tb);
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; fitText(x, o.name, w * 0.84, tb * 0.62, 700); x.fillText(o.name, w / 2, w * 0.05 + tb / 2);
+    const g0 = w * 0.05 + tb + w * 0.02, gh = h * 0.38; x.fillStyle = '#0d7a4c'; x.fillRect(w * 0.05, g0, w * 0.9, gh);
+    x.strokeStyle = '#333'; x.lineWidth = w * 0.025; x.strokeRect(w * 0.0125, w * 0.0125, w * 0.975, h - w * 0.025);
+    const km = Math.floor(o.m / 10); x.fillStyle = '#fff'; fitText(x, String(km), w * 0.84, gh * 0.85, 800); x.fillText(String(km), w / 2, g0 + gh / 2);
+    x.fillStyle = '#111'; x.font = `900 ${h * 0.3}px ${SIGNF}`; x.fillText('.' + (o.m % 10), w / 2, g0 + gh + (h - g0 - gh) / 2);
+  },
   gore(x, w, h, o) { // 나가는곳: at the nose where an exit ramp splits off, white "나가는곳 / EXIT" and a slanted arrow on green
     signBase(x, w, h, '#0a6b45'); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.textAlign = 'left';
     fitText(x, '나가는곳', w * 0.6, h * 0.34); x.fillText('나가는곳', w * 0.07, h * 0.38);
@@ -3005,7 +3028,7 @@ function disposeWorld() {
 function buildWorld() {
   disposeWorld();
   const world = new THREE.Group(); G.world = world; G.scene.add(world);
-  G.B = {}; G.I = {}; G.L = {}; G.cullL = []; G.parkV = []; G.signs = []; G.inst = []; G.CQlo = []; G.CQhi = []; G.defer = []; G.sgrp = []; G.tbox = []; G.alarms = []; G.ramps = []; G.rampPaths = []; G.plazas = []; G.icInfo = []; G.restInfo = []; G.jcRamps = []; G.jcPaths = new Map();
+  G.nightGlow = []; G.B = {}; G.I = {}; G.L = {}; G.cullL = []; G.parkV = []; G.signs = []; G.inst = []; G.CQlo = []; G.CQhi = []; G.defer = []; G.sgrp = []; G.tbox = []; G.alarms = []; G.ramps = []; G.rampPaths = []; G.plazas = []; G.icInfo = []; G.restInfo = []; G.jcRamps = []; G.jcPaths = new Map();
   DRV.R3 = new Map();
   for (const r of NET.routes) DRV.R3.set(r.id, route3D(r));
   // occupancy grid (50m) for buildings/trees
@@ -3380,6 +3403,10 @@ const MATS = () => ({
 // on the whole map, trees, houses and parked cars included, went to the GPU every frame.
 const TILE = 2500;
 const CULL_I = { rpost: 1000, ypost: 700, blockout: 600, refW: 500, refY: 500, glare: 700, tree: 6000, bld: 13000, groof: 7000, house: 7000, post: 1000, lamp: 2200, lampS: 2200, footL: 1500, jetfan: 1200, kmpost: 900, redLamp: 1500, exitFrame: 1200, paddy: 6000 };
+const TUN_BANDS = [ // the painted band on tunnel walls, one per stretch of country
+  { kind: 'double', c1: '#7c5a3e', c2: '#b89a7c' }, { kind: 'wide', c1: '#4f8fd0', c2: '#2c5f9c' }, { kind: 'hills', c1: '#4f9a5a', c2: '#2f6b3a' },
+  { kind: 'wave', c1: '#1f5e9e', c2: '#3aa0d8' }, { kind: 'dots', c1: '#d07a2a', c2: '#e8a640' }, { kind: 'arrows', c1: '#2a8f86', c2: '#45b8ad' }];
+const tunBand = (x, z) => { const i = Math.floor(x / 6000), j = Math.floor(z / 6000); return (((i * 73856093) ^ (j * 19349663)) >>> 0) % TUN_BANDS.length; }; // 6 km squares: tunnels close together share a band
 function cullDist(key) {
   if (/^(road|nroad|deck|concrete|pier|tower|arch|slope|lr\d|rail|steel|bld)/.test(key)) return 13000;
   if (/^(tunnel|ttile|tcurb|tray|tchev|rampT|roadT|pass|pfloor|gpanel|bayF|baySign)/.test(key)) return 3500;
@@ -3418,15 +3445,22 @@ function finishBuckets(world) {
   const tunTex = simpleTex(256, 256, (x, w, h) => { x.fillStyle = '#9a9c9b'; x.fillRect(0, 0, w, h); const rn = mulberry32(11); for (let i = 0; i < 3200; i++) { x.fillStyle = rn() < 0.5 ? 'rgba(0,0,0,.05)' : 'rgba(255,255,255,.05)'; x.fillRect(rn() * w, rn() * h, 2 + rn() * 4, 2 + rn() * 4); }
     for (let i = 0; i < 40; i++) { const xx = rn() * w, yy = rn() * h; const g = x.createLinearGradient(xx, yy, xx, yy + 40); g.addColorStop(0, 'rgba(70,60,50,.10)'); g.addColorStop(1, 'rgba(70,60,50,0)'); x.fillStyle = g; x.fillRect(xx, yy, 6 + rn() * 10, 40); }
     x.fillStyle = 'rgba(0,0,0,.22)'; for (let yy = 0; yy < h; yy += 85) x.fillRect(0, yy, w, 2); }, true);
-  const tileTex = simpleTex(512, 512, (x, w, h) => { // u (canvas x) = height up the wall (0..3.4 m), v (canvas y) = along the road
-    // painted lower wall as in recent Korean tunnels: smooth cream concrete, a brown double band at hand height, a darker skirting
+  // the tunnel's lower wall: smooth cream concrete, construction joints, a darker skirting and a painted band at hand height.
+  // The band (colour and pattern) belongs to the stretch of country, so tunnels near each other wear the same one (TUN_BANDS).
+  const tileTexV = v => simpleTex(512, 512, (x, w, h) => { // u (canvas x) = height up the wall (0..3.4 m), v (canvas y) = along the road (4 m)
     x.fillStyle = '#e4e0d4'; x.fillRect(0, 0, w, h); const rn = mulberry32(23);
     for (let i = 0; i < 2600; i++) { x.fillStyle = rn() < 0.5 ? 'rgba(0,0,0,.025)' : 'rgba(255,255,255,.05)'; x.fillRect(rn() * w, rn() * h, 2 + rn() * 5, 2 + rn() * 5); }
     for (let q = 0; q < h; q += h / 3) { x.fillStyle = 'rgba(0,0,0,.12)'; x.fillRect(0, q, w, 1.5); } // construction joints every ~3 m
-    const um = m => m / 3.4 * w;
-    x.fillStyle = '#7c5a3e'; x.fillRect(um(1.42), 0, um(0.09), h); x.fillStyle = '#b89a7c'; x.fillRect(um(1.54), 0, um(0.05), h); x.fillStyle = '#7c5a3e'; x.fillRect(um(1.62), 0, um(0.04), h);
+    const um = m => m / 3.4 * w, B = TUN_BANDS[v];
+    if (B.kind === 'double') { x.fillStyle = B.c1; x.fillRect(um(1.42), 0, um(0.09), h); x.fillStyle = B.c2; x.fillRect(um(1.54), 0, um(0.05), h); x.fillStyle = B.c1; x.fillRect(um(1.62), 0, um(0.04), h); }
+    else if (B.kind === 'wide') { x.fillStyle = B.c1; x.fillRect(um(1.3), 0, um(0.28), h); x.fillStyle = B.c2; x.fillRect(um(1.62), 0, um(0.05), h); }
+    else if (B.kind === 'wave') { x.fillStyle = B.c1; x.fillRect(um(1.28), 0, um(0.06), h); x.strokeStyle = B.c2; x.lineWidth = um(0.07); x.beginPath(); for (let y = 0; y <= h; y += 4) { const u = 1.52 + 0.1 * Math.sin(y / h * Math.PI * 4); y ? x.lineTo(um(u), y) : x.moveTo(um(u), y); } x.stroke(); x.fillRect(um(1.74), 0, um(0.04), h); x.fillStyle = B.c1; x.fillRect(um(1.74), 0, um(0.04), h); }
+    else if (B.kind === 'hills') { x.fillStyle = B.c1; x.beginPath(); x.moveTo(um(1.25), 0); for (let y = 0; y <= h; y += 4) { const t = y / h, u = 1.4 + 0.22 * Math.max(0, Math.sin(t * Math.PI * 2)) + 0.12 * Math.max(0, Math.sin(t * Math.PI * 6 + 1)); x.lineTo(um(u), y); } x.lineTo(um(1.25), h); x.closePath(); x.fill(); x.fillStyle = B.c2; x.fillRect(um(1.22), 0, um(0.04), h); }
+    else if (B.kind === 'dots') { x.fillStyle = B.c1; x.fillRect(um(1.36), 0, um(0.06), h); x.fillRect(um(1.7), 0, um(0.06), h); x.fillStyle = B.c2; for (let y = 16; y < h; y += 42) { x.beginPath(); x.arc(um(1.56), y, um(0.07), 0, 7); x.fill(); } }
+    else if (B.kind === 'arrows') { x.fillStyle = B.c1; x.fillRect(um(1.3), 0, um(0.05), h); x.fillRect(um(1.76), 0, um(0.05), h); x.fillStyle = B.c2; for (let y = 0; y < h; y += 64) { x.beginPath(); x.moveTo(um(1.4), y); x.lineTo(um(1.53), y + 22); x.lineTo(um(1.66), y); x.lineTo(um(1.66), y + 14); x.lineTo(um(1.53), y + 36); x.lineTo(um(1.4), y + 14); x.closePath(); x.fill(); } }
     const g = x.createLinearGradient(0, 0, um(0.6), 0); g.addColorStop(0, 'rgba(70,66,58,.45)'); g.addColorStop(1, 'rgba(70,66,58,0)'); x.fillStyle = g; x.fillRect(0, 0, um(0.6), h);
     x.fillStyle = '#d9dcd8'; x.fillRect(w * 0.985, 0, w * 0.015, h); }, true);
+  const tileTex = tileTexV(0);
   // lit signs and boards of the tunnel (all drawn as glowing faces)
   const lcsTex = simpleTex(128, 128, (x, w, h) => { x.fillStyle = '#121416'; x.fillRect(0, 0, w, h); x.strokeStyle = '#3a3e42'; x.lineWidth = 6; x.strokeRect(3, 3, w - 6, h - 6);
     x.fillStyle = '#2bff7e'; x.shadowColor = '#2bff7e'; x.shadowBlur = 10; x.beginPath(); x.moveTo(w * 0.42, h * 0.18); x.lineTo(w * 0.58, h * 0.18); x.lineTo(w * 0.58, h * 0.52); x.lineTo(w * 0.76, h * 0.52); x.lineTo(w * 0.5, h * 0.84); x.lineTo(w * 0.24, h * 0.52); x.lineTo(w * 0.42, h * 0.52); x.closePath(); x.fill(); });
@@ -3526,6 +3560,7 @@ function finishBuckets(world) {
     wglow: new THREE.MeshBasicMaterial({ map: wglowTex, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -5 }),
     ...Object.fromEntries([0xff3b3b, 0xff9a2e, 0xffe83a, 0x3dff6a, 0x35c8ff, 0x3a5bff, 0xb04bff].map((c, i) => ['rain' + i, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })])),
     ttile: new THREE.MeshBasicMaterial({ map: tileTex, side: THREE.DoubleSide }),
+    ...Object.fromEntries(TUN_BANDS.slice(1).map((_, i) => ['ttile' + (i + 1), new THREE.MeshBasicMaterial({ map: tileTexV(i + 1), side: THREE.DoubleSide })])),
     tcurb: new THREE.MeshBasicMaterial({ color: 0xd2d1cb, side: THREE.DoubleSide }),
     tray: new THREE.MeshBasicMaterial({ color: 0x8c9398, side: THREE.DoubleSide }),
     tchev: new THREE.MeshBasicMaterial({ map: chevTex, alphaTest: 0.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
@@ -3572,7 +3607,7 @@ function finishBuckets(world) {
         const ux = P[b] - P[a], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vz = P[c + 2] - P[a + 2]; if (uz * vx - ux * vz < 0) { const q = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = q; } } }
     for (const T of bucketTiles(B)) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(T.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T.uv, 2)); g.setIndex(T.p.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(T.i, 1) : new THREE.Uint16BufferAttribute(T.i, 1)); g.computeVertexNormals(); g.computeBoundingSphere();
-    const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; G.cullL.push({ o: mesh, x: g.boundingSphere.center.x, y: g.boundingSphere.center.y, z: g.boundingSphere.center.z, r: g.boundingSphere.radius, max: cullDist(key) }); mesh.name = key; if (key === 'tunnel' || key === 'ttile' || key === 'tcurb' || key === 'tray' || key === 'rampT' || key.startsWith('roadT')) mesh.renderOrder = 10; if (key === 'gpanel' || key === 'pass' || key === 'tchev') mesh.renderOrder = 11; if (key.startsWith('road')) { mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -2; }
+    const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; G.cullL.push({ o: mesh, x: g.boundingSphere.center.x, y: g.boundingSphere.center.y, z: g.boundingSphere.center.z, r: g.boundingSphere.radius, max: cullDist(key) }); mesh.name = key; if (key === 'tunnel' || key.startsWith('ttile') || key === 'tcurb' || key === 'tray' || key === 'rampT' || key.startsWith('roadT')) mesh.renderOrder = 10; if (key === 'gpanel' || key === 'pass' || key === 'tchev') mesh.renderOrder = 11; if (key.startsWith('road')) { mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -2; }
     world.add(mesh);
     }
   }
@@ -3919,6 +3954,10 @@ function tunHW(R, k) { return R.nat ? 2.0 + Math.max(1, R.LN[k]) * 3.6 + 1.2 : R
 function buildTunnel(R, a, b) {
   const nat = !!R.nat, hw = tunHW(R, clamp((a + b) >> 1, 0, R.M - 1)), tw = (hw - 1.2) / 2 + 0.9, TILE = 3.4, CURB = 0.5, modern = !nat && styleKAt(R, (a + b) >> 1) === 'modern';
   const tun = R.r.tunnels.find(t => Math.abs(kOf(R, t.a) - a) < 8) || { name: '터널', len: R.S[b] - R.S[a] };
+  const bandV = tunBand(R.X[(a + b) >> 1], R.Z[(a + b) >> 1]), TK = bandV ? 'ttile' + bandV : 'ttile';
+  { // 거리표 inside too: on the walkway by the outer wall every 100 m, a blue strip with the tunnel's name on top
+    const o = {}; for (const d of [1, -1]) for (let ss = Math.ceil((R.S[a] + 40) / 100) * 100; ss < R.S[b] - 40; ss += 100) { const hwT = tunHW(R, idxAt(R, ss)[0]);
+      posAt(R, ss, d * (hwT + 0.12), o); addSign({ kind: 'kmpostT', px: 128, r: 600, x: o.x, y: o.y + 0.5 + 0.95, z: o.z, nx: -o.fx * d, nz: -o.fz * d, w: 0.46, h: 0.78, depth: 0.04, o: { m: Math.round(ss / 100), name: tun.name }, pole: { b: o.y + 0.45, w: 0.06, t: o.y + 1.1 } }); } }
   // cross passages to the other tube: people every 250 m, every third one wide enough for cars
   const sA = R.S[a], sB = R.S[b], ex = [];
   for (let q = 1, ss = sA + 250; ss < sB - 120; q++, ss += 250) { const veh = q % 3 === 0; ex.push({ s: ss, veh, hl: veh ? 2.6 : 0.75, dh: veh ? 4.0 : 2.3 }); }
@@ -3954,7 +3993,7 @@ function buildTunnel(R, a, b) {
         const Fb = []; for (let q = p0; q < p1 - 0.5; q += 2.5) Fb.push(frameAt(R, q)); Fb.push(frameAt(R, p1)); const Wf = Fb.map(f => bayW(bay.c, f.s));
         const vaultW = W => { const c2 = c + sd * W / 2, tw2 = tw + W / 2, xo = xout + sd * W, sh = [[xo, TILE, 0], [xo, 4.4, 0.08]]; for (let q = 0; q <= 12; q++) { const ang = q / 12 * Math.PI; sh.push([c2 + sd * Math.cos(ang) * tw2, 4.4 + Math.sin(ang) * 3.8, 0.1 + 0.8 * q / 12]); } sh.push([xin, TILE, 1]); return sh; };
         sweepVar('tunnel', Fb, i => vaultW(Wf[i]), 30, true);
-        sweepVar('ttile', Fb, i => wall(xout + sd * Wf[i], 0, TILE), 4, true); sweepVar('ttile', Fb, () => wall(xin, 0, TILE), 4, true);
+        sweepVar(TK, Fb, i => wall(xout + sd * Wf[i], 0, TILE), 4, true); sweepVar(TK, Fb, () => wall(xin, 0, TILE), 4, true);
         sweepVar('tcurb', Fb, i => curb(sd * (hw - 0.72 + Wf[i]), sd * (hw + 0.4 + Wf[i])), 8, true); sweepVar('tcurb', Fb, () => innerCurb, 8, true);
         sweepVar('bayF', Fb, i => [[sd * (hw - 0.72), 0.03, 0], [sd * (hw - 0.72 + Wf[i] + 0.02), 0.03, 1]], 8, true);
         sweepVar('tray', Fb, i => { const xo = xout + sd * Wf[i]; return [[xo - sd * 0.06, 4.55, 0], [xo - sd * 0.5, 4.55, 0.4], [xo - sd * 0.5, 4.72, 0.6], [xo - sd * 0.06, 4.72, 1]]; }, 10, true);
@@ -3962,8 +4001,8 @@ function buildTunnel(R, a, b) {
       }
       const F = framesS(R, p0, p1);
       sweep('tunnel', F, vault(e && e.veh ? e.dh : TILE), 30);
-      sweep('ttile', F, wall(xout, 0, TILE), 4);
-      if (!e) sweep('ttile', F, wall(xin, 0, TILE), 4); else if (e.dh < TILE) sweep('ttile', F, wall(xin, e.dh, TILE), 4);
+      sweep(TK, F, wall(xout, 0, TILE), 4);
+      if (!e) sweep(TK, F, wall(xin, 0, TILE), 4); else if (e.dh < TILE) sweep(TK, F, wall(xin, e.dh, TILE), 4);
       sweep('tcurb', F, outerCurb, 8);
       if (!e || !e.veh) sweep('tcurb', F, innerCurb, 8);
       // cable tray high on the outer wall
@@ -4310,6 +4349,9 @@ function buildFacilities(R) {
     addSign({ kind: 'kmpost', px: 128, r: 700, x: c[0], y: y0 + (ft.b ? 0.75 : 1.55), z: c[2], nx: -c[3] * d, nz: -c[4] * d, w: 0.48, h: 0.58, depth: 0.04, o: { m: Math.round(s / 100) }, pole: { b: y0 - 0.1, w: 0.07, t: y0 + (ft.b ? 0.9 : 1.7) } });
     grpClose(gg, [[c[0], c[2]]], c[1], y0 + 1.9, { R });
   }
+  // 도로전광표지 (VMS) now and then: a black LED board on a gantry, every 8 to 14 km on expressways, its message picked by place
+  if (!R.nat) for (const d of [1, -1]) for (let s0 = d > 0 ? 4200 : R.len - 4200, q = 0; s0 > 300 && s0 < R.len - 300; q++) {
+    const hsh = ((r.id || 1) * 73 + q * 31 + (d > 0 ? 7 : 0)) % 97; gantry(d, s0, { kind: 'vms', o: { msg: hsh } }); s0 += d * (8000 + (hsh % 7) * 1000); }
   // fixed speed cameras: an arm over the lanes with a camera above each lane, a yellow 과속단속장비 plate and the limit,
   // warned 1 km and 300 m ahead (speed circle over a yellow 단속중 sign). They only report: nothing slows the car.
   R.cams = [];
@@ -4623,7 +4665,8 @@ function buildLocalRoads() {
     if (S[n - 1] < 40) return;
     // lanes: a short dip never narrows the road, and the width changes over about 80 m
     const big = A.kind === 'city' && B.kind === 'city' && (A.pop || 0) >= 100 && (B.pop || 0) >= 100 ? 2 : 1;
-    const L0 = raw.map(p => lanesAt(p[0], p[2], big)), lab = L0.map((_, i) => { let m = 0; for (let j = Math.max(0, i - 10); j <= Math.min(n - 1, i + 10); j++) m = Math.max(m, L0[j]); return m; });
+    const L0 = raw.map(p => kind === 'lmroad' ? 1 : lanesAt(p[0], p[2], big)), // a landmark road stays a two-lane road
+      lab = L0.map((_, i) => { let m = 0; for (let j = Math.max(0, i - 10); j <= Math.min(n - 1, i + 10); j++) m = Math.max(m, L0[j]); return m; });
     const hw = lab.map(lhalf), rate = LANE_W / 80;
     if (A.kind !== 'city') hw[0] = Math.min(hw[0], lhalf(1)); if (B.kind !== 'city') hw[n - 1] = Math.min(hw[n - 1], lhalf(1)); // leave a ramp or a route end at its own width
     for (let i = 1; i < n; i++) hw[i] = Math.min(hw[i], hw[i - 1] + rate * (S[i] - S[i - 1]));
@@ -4697,6 +4740,18 @@ function buildLocalRoads() {
       addEdge(A, C, [[o.x, o.z], [o.x + o.fx * d * lead, o.z + o.fz * d * lead], [C.x, C.z]], pl.name + ' 가는 길', 'termroad');
       A.terms = [{ R, d }]; R.termNode[d] = A; (C.terms = C.terms || []).push({ R, d }); // from the town you can pick up any expressway that ends there
     }
+  }
+  // a road out of the nearest town to each landmark, ending beside it (a landmark in the middle of a town is reached from the town itself)
+  for (const [li, L] of LANDMARKS.entries()) {
+    const x0 = GU(L.lon) * W * CELL, z0 = GV(L.lat) * H * CELL; if (x0 < 0 || z0 < 0 || x0 > W * CELL || z0 > H * CELL) continue;
+    let C = null, bd = 1e18; for (const n of net.nodes.values()) { if (n.kind !== 'city' || n.junction) continue; const dd = Math.hypot(n.x - x0, n.z - z0); if (dd < bd) { bd = dd; C = n; } }
+    if (!C || bd > 9000) continue;
+    if (bd < L.r + 160) { (C.lms = C.lms || []).push(L.name); continue; }
+    const ux = (C.x - x0) / bd, uz = (C.z - z0) / bd, ax = x0 + ux * (L.r + 45), az = z0 + uz * (L.r + 45);
+    if (!onLand(ax, az)) continue;
+    const A = node('lm' + li, L.name, ax, az, 'lm', { lm: L.name });
+    addEdge(C, A, [[C.x, C.z], [lerp(C.x, ax, 0.5), lerp(C.z, az, 0.5)], [ax, az]], L.name + ' 가는 길', 'lmroad');
+    if (!A.edges.length) net.nodes.delete(A.id); else (C.lmTo = C.lmTo || []).push(L.name);
   }
   (G.lnetT = G.lnetT || []).push(['edges', performance.now() - t0L]);
   // two local roads that cross away from a town meet at grade: same height there and one shared junction pad
@@ -4927,8 +4982,10 @@ function arriveNode(n) {
   for (const tm of n.terms || []) { const R = tm.R, r = R.r, d = -tm.d, nm = d > 0 ? r.endName : r.startName; opts.push({ label: `${r.num}번 ${r.name} 타기 · ${nm} 방향`, go: () => { const s = tm.d > 0 ? R.S[R.k1] - 40 : R.S[R.k0] + 40; const v = DRV.v; enterRoute(r, d, s, 99); DRV.v = v; DRV.trk = null; $('hudShield').style.visibility = ''; } }); }
   for (const { e, dir } of n.edges) { const to = dir > 0 ? e.B : e.A; opts.push({ label: `${to.name} 방향 · ${e.kind === 'road' ? e.name : '일반도로'} ${distTxt(e.len)}`, go: () => setTrack(edgeTrack(e, dir)) }); }
   { const rg = $('region'); if (rg) rg.hidden = true; }
-  const title = n.junction ? `${n.name} 갈림길` : n.kind === 'city' ? `${n.name}에 왔어요` : n.kind === 'ic' ? `${n.name} 입구` : `${n.name}`;
-  const el = overlay(`<h2>${esc(title)}</h2>${n.kind === 'city' && !n.junction ? townHTML(n.name) : ''}<p>어디로 갈까요?</p><div class="btns col">${opts.map((o, i) => `<button class="btn${i === 0 ? ' go' : ''}" data-o="${i}">${esc(o.label)}</button>`).join('')}<button class="btn" id="oBack">설계로 돌아가기</button></div>`);
+  const title = n.junction ? `${n.name} 갈림길` : n.kind === 'city' ? `${n.name}에 왔어요` : n.kind === 'lm' ? `${n.name}에 도착했어요` : n.kind === 'ic' ? `${n.name} 입구` : `${n.name}`;
+  if (n.kind === 'lm') { DRV.stats.lms = DRV.stats.lms || new Set(); DRV.stats.lms.add(n.name); }
+  const lmHTML = n.kind === 'lm' ? `<p>${esc(LM_INFO[n.name] || '이 지역의 이름난 곳이에요.')}</p>` : (n.lms && n.lms.length ? `<p>바로 옆에 <b>${esc(n.lms.join(', '))}</b>이(가) 있어요.</p>` : '');
+  const el = overlay(`<h2>${esc(title)}</h2>${lmHTML}${n.kind === 'city' && !n.junction ? townHTML(n.name) : ''}<p>어디로 갈까요?</p><div class="btns col">${opts.map((o, i) => `<button class="btn${i === 0 ? ' go' : ''}" data-o="${i}">${esc(o.label)}</button>`).join('')}<button class="btn" id="oBack">설계로 돌아가기</button></div>`);
   el.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { hideOverlay(); DRV.mode = 'drive'; opts[+b.dataset.o].go(); });
   el.querySelector('#oBack').onclick = stopDrive;
 }
@@ -5447,7 +5504,7 @@ function drawExitTab(x, nw, w, h, no, name) {
   x.beginPath(); x.moveTo(cx - 14, h * 0.66); x.quadraticCurveTo(cx - 14, h * 0.42, cx + 12, h * 0.34); x.stroke();
   x.save(); x.translate(cx + 16, h * 0.32); x.rotate(-0.5); x.beginPath(); x.moveTo(12, 0); x.lineTo(-6, -11); x.lineTo(-6, 11); x.closePath(); x.fill(); x.restore();
 }
-const SIGN_PX = 512, SIGN_HI = new Set(['ic', 'jc', 'dist', 'rest', 'start', 'end', 'xsign', 'raFacade', 'raShop', 'raGas', 'pylon']);
+const SIGN_PX = 512, SIGN_HI = new Set(['ic', 'jc', 'dist', 'rest', 'start', 'end', 'xsign', 'raFacade', 'raShop', 'raGas', 'pylon', 'vms']);
 function makeSignMesh(sg) {
   const ratio = sg.h / sg.w, hi = SIGN_HI.has(sg.kind) ? 2 : 1, cw = sg.px || SIGN_PX, ch = Math.max(64, Math.round(cw * ratio / 8) * 8);
   const c = cnv(sg.kind === 'speed' ? 256 : cw * hi, sg.kind === 'speed' ? 256 : ch * hi), x = c.getContext('2d');
@@ -5459,7 +5516,7 @@ function makeSignMesh(sg) {
     mesh = new THREE.Mesh(new THREE.CircleGeometry(sg.w / 2, 24), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
   } else {
     const back = new THREE.MeshLambertMaterial({ color: 0x8e979d });
-    const front = new THREE.MeshBasicMaterial({ map: t });
+    const front = new THREE.MeshBasicMaterial({ map: t }); if (sg.kind === 'vms') front.userData.glow = true; // an LED board shines the same by day and night
     if (sg.portal) {
       // 갱문 like recent Korean tunnels (고삼터널 etc.): a short white concrete hood round each tube, its front edge rounded,
       // pushed out of a cut slope in ground colour; a green LED ring inside the rim and the name in white LED letters standing
@@ -5523,7 +5580,8 @@ function makeSignMesh(sg) {
     }
     else if (sg.pylon) { // free-standing rest-area pylon: a white slab with the face on both sides, lettered narrow sides, a red slanted cap, a concrete footing
       const sc = cnv(64, Math.max(64, Math.round(64 * sg.h / sg.depth / 8) * 8)); SIGN_DRAW.pylonSide(sc.getContext('2d'), sc.width, sc.height, sg.o);
-      const side = new THREE.MeshLambertMaterial({ map: tex(sc) }), red = new THREE.MeshLambertMaterial({ color: 0xd9384f }), wh = new THREE.MeshLambertMaterial({ color: 0xf2f2f0 }), fr = new THREE.MeshLambertMaterial({ map: t });
+      const side = new THREE.MeshLambertMaterial({ map: tex(sc), emissive: 0xffffff, emissiveMap: tex(sc), emissiveIntensity: 0 }), red = new THREE.MeshLambertMaterial({ color: 0xd9384f, emissive: 0xd9384f, emissiveIntensity: 0 }), wh = new THREE.MeshLambertMaterial({ color: 0xf2f2f0 }), fr = new THREE.MeshLambertMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0 });
+      if (G) (G.nightGlow = G.nightGlow || []).push([fr, 0.95], [side, 0.8], [red, 0.55]); for (const [m, k] of [[fr, 0.95], [side, 0.8], [red, 0.55]]) m.emissiveIntensity = clamp(((TOD.n || 0) - 0.25) / 0.5, 0, 1) * k; // its LED faces light up after dark
       mesh = new THREE.Mesh(new THREE.BoxGeometry(sg.w, sg.h, sg.depth), [side, side, red, wh, fr, fr]);
       const cap = new THREE.Shape(); cap.moveTo(-sg.w / 2, 0); cap.lineTo(sg.w / 2, 0); cap.lineTo(sg.w / 2, 0.62); cap.lineTo(-sg.w / 2, 0.28); cap.closePath();
       const cg = new THREE.ExtrudeGeometry(cap, { depth: sg.depth, bevelEnabled: false }); cg.translate(0, sg.h / 2, -sg.depth / 2); mesh.add(new THREE.Mesh(cg, red));
@@ -5620,8 +5678,24 @@ const LANDMARKS = [
   { name: '전주 한옥마을', lon: 127.1530, lat: 35.8150, kind: 'hanok', r: 170 },
   { name: '안동 하회마을', lon: 128.5180, lat: 36.5390, kind: 'hanok', r: 150, thatch: true },
   { name: '평양 류경호텔', lon: 125.7310, lat: 39.0365, kind: 'pyramid', r: 100 },
-  { name: '인천 송도 마천루', lon: 126.6400, lat: 37.3920, kind: 'songdo', r: 90 }
+  { name: '인천 송도 마천루', lon: 126.6400, lat: 37.3920, kind: 'songdo', r: 90 },
+  { name: '대구 83타워', lon: 128.5662, lat: 35.8533, kind: 'namsan', r: 30 },
+  { name: '공주 공산성', lon: 127.1236, lat: 36.4640, kind: 'gate', r: 40, small: true },
+  { name: '청주 상당산성', lon: 127.5375, lat: 36.6573, kind: 'gate', r: 40, small: true },
+  { name: '순천 낙안읍성', lon: 127.3427, lat: 34.9071, kind: 'hanok', r: 130, thatch: true },
+  { name: '경주 양동마을', lon: 129.2547, lat: 36.0040, kind: 'hanok', r: 130 },
+  { name: '강릉 오죽헌', lon: 128.8786, lat: 37.7794, kind: 'hanok', r: 80 }
 ];
+const LM_INFO = { // a line for each landmark, shown when you drive up to it
+  '남산 서울타워': '서울 한가운데 산 위의 전망 타워예요. 밤에는 불빛이 예뻐요.', '잠실 초고층 타워': '도시에서 가장 높이 솟은 초고층 빌딩이에요.',
+  '해운대 마천루': '바닷가를 따라 높은 빌딩이 늘어선 곳이에요.', '대전 한빛탑': '엑스포를 기념해 세운 과학 도시의 상징탑이에요.',
+  '수원화성 장안문': '성곽 도시의 북쪽 큰 문이에요. 성벽 길을 따라 걸을 수 있어요.', '서울 숭례문': '도성의 남쪽 큰 문이에요.',
+  '경주 첨성대': '천 년 넘게 서 있는 돌로 쌓은 별 관측대예요.', '전주 한옥마을': '기와집 수백 채가 모여 있는 마을이에요. 비빔밥 한 그릇 어때요?',
+  '안동 하회마을': '강이 휘감아 도는 초가·기와 마을이에요.', '평양 류경호텔': '피라미드처럼 솟은 거대한 건물이에요.',
+  '인천 송도 마천루': '바다를 메운 땅 위의 새 도시 빌딩숲이에요.', '대구 83타워': '도시를 한눈에 내려다보는 공원 속 타워예요.',
+  '공주 공산성': '강가 언덕을 따라 이어진 옛 산성이에요.', '청주 상당산성': '산 능선을 둘러싼 돌 성곽이에요.',
+  '순천 낙안읍성': '성 안에 초가집이 그대로 남은 읍성 마을이에요.', '경주 양동마을': '언덕을 따라 기와집이 자리한 오래된 마을이에요.',
+  '강릉 오죽헌': '검은 대나무가 둘러싼 오래된 한옥이에요.' };
 function lmGeom(L, rnd, hAt) { // [[geometry, colour]] in metres around (0, 0, 0), plus lit parts [[geometry, colour]]
   const P = [], lit = [], cyl = (rt, rb, h, y, c, seg = 16, x = 0, z = 0, out = P) => out.push([new THREE.CylinderGeometry(rt, rb, h, seg).translate(x, y + h / 2, z), c]);
   const box = (w, h, d, x, y, z, c, ry = 0, out = P) => out.push([new THREE.BoxGeometry(w, h, d).rotateY(ry).translate(x, y + h / 2, z), c]);
@@ -6107,7 +6181,11 @@ function doEvent(e) {
   if (e.type === 'rest') {
     DRV.mode = 'rest'; DRV.v = 0;
     const f = FOODS[Math.floor(Math.random() * FOODS.length)], f2 = FOODS[Math.floor(Math.random() * FOODS.length)];
-    const el = overlay(`<h2>${esc(e.name)}</h2><p>잠깐 쉬어 가요. 오늘의 추천은 <b>${f}</b>와 <b>${f2}</b>예요.</p><div class="kv"><span>지금까지</span><b>${(DRV.stats.dist / 1000).toFixed(1)}km</b><span>터널</span><b>${DRV.stats.tunnels.size}곳 통과</b><span>교량</span><b>${DRV.stats.bridges.size}곳 통과</b></div><div class="btns"><button class="btn go" id="oGo">다시 출발</button><button class="btn" id="oBack">설계로 돌아가기</button></div>`);
+    // the nearest town's own dishes are on the menu too (휴게소 지역 특색 메뉴)
+    let loc = null; { const p = posAt(R, clamp(e.s, 0, R.len), 0, {}); let bd = 1e18; for (const pl of MAP.places) { const k = townKey(pl.name); if (!k || !TOWN_INFO[k][2]) continue; const dd = (pl.x * CELL - p.x) ** 2 + (pl.y * CELL - p.z) ** 2; if (dd < bd) { bd = dd; loc = k; } } }
+    const lf = loc ? TOWN_INFO[loc][2].split('·').map(q => q.trim()).filter(Boolean) : [], lpick = lf.length ? lf[Math.floor(Math.random() * lf.length)] : null;
+    const menu = lpick ? `<p>잠깐 쉬어 가요. 오늘의 추천은 ${esc(loc)} 별미 <b>${esc(lpick)}</b>, 간식으로는 <b>${f}</b>예요.</p><div class="kv"><span>${esc(loc)} 먹거리</span><b>${esc(lf.join(' · '))}</b></div>` : `<p>잠깐 쉬어 가요. 오늘의 추천은 <b>${f}</b>와 <b>${f2}</b>예요.</p>`;
+    const el = overlay(`<h2>${esc(e.name)}</h2>${menu}<div class="kv"><span>지금까지</span><b>${(DRV.stats.dist / 1000).toFixed(1)}km</b><span>터널</span><b>${DRV.stats.tunnels.size}곳 통과</b><span>교량</span><b>${DRV.stats.bridges.size}곳 통과</b></div><div class="btns"><button class="btn go" id="oGo">다시 출발</button><button class="btn" id="oBack">설계로 돌아가기</button></div>`);
     el.querySelector('#oGo').onclick = () => {
       hideOverlay(); DRV.mode = 'drive';
       const ri = e.restInfo, d = e.d;
@@ -6161,6 +6239,7 @@ function applyTOD(force) {
   if (G.poolMat) { G.poolMat.opacity = clamp((T.n - 0.25) / 0.6, 0, 1) * 0.5; G.poolMat.visible = G.poolMat.opacity > 0.01; }
   if (G.bldMat) G.bldMat.emissive.setRGB(1, 0.9, 0.7).multiplyScalar(clamp((T.n - 0.3) / 0.5, 0, 1) * 0.85);
   if (G.ck) { G.ck.amb.intensity = 0.62 * (1 - 0.65 * T.n); G.ck.dl.intensity = 0.55 * (1 - 0.8 * T.n); }
+  for (const [m, k] of (G && G.nightGlow) || []) m.emissiveIntensity = clamp((T.n - 0.25) / 0.5, 0, 1) * k;
 }
 // light between daylight and the tunnel's own lighting: tf runs 0 (outside) .. 1 (well inside), so the change is gradual over the
 // first 90 m going in and the last 90 m coming out; 국도 tunnels are lit by orange sodium lamps
