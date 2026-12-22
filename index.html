@@ -746,9 +746,11 @@ const STYLES = {
   modern: { name: '최신형', sub: '교량·터널로 곧게', g: 0.055, cutC: 15, fillC: 6, bj: 3, wH: 0, corr: 0 },
   hybrid: { name: '하이브리드', sub: '조금 돌고 필요한 곳만 터널', g: 0.06, cutC: 24, fillC: 10, bj: 9.45, wH: 3.5, corr: 3.2 },
   econ: { name: '절약형', sub: '평지로 돌아가 공사비 적게', g: 0.07, cutC: 36, fillC: 13, bj: 9.45, wH: 9, corr: 11 },
-  natm: { name: '산길', sub: '', g: 0.085, cutC: 48, fillC: 15, bj: 9.45, wH: 9, corr: 11 } // 국도 mountain stretches only (not offered as a style)
+  natm: { name: '산길', sub: '', g: 0.085, cutC: 48, fillC: 15, bj: 9.45, wH: 9, corr: 11 }, // 국도 mountain stretches only (not offered as a style)
+  wind: { name: '와인딩 산길', sub: '산을 꼬불꼬불 따라 올라가요', g: 0.095, cutC: 60, fillC: 16, bj: 9.45, wH: 9, corr: 3, wind: true } // 국도 only: switchbacks up the slope, no tunnels
 };
 const STYLE_KEYS = ['modern', 'hybrid', 'econ'];
+const styleKeys = cls => cls === 'nat' ? STYLE_KEYS.concat('wind') : STYLE_KEYS; // the winding mountain road is a 국도 style
 const styleOf = r => STYLES[r && r.style] || STYLES.hybrid;
 // a route can mix styles when a stretch added later was built in another style:
 // r.styleRuns = [[firstSample, style], ...] (first entry at 0); without it the whole route uses r.style
@@ -768,7 +770,7 @@ const JC_TYPES = ['트럼펫형', '클로버형', '터빈형'];
 const COST = { G: 300, T: 1200, '거더교': 900, '아치교': 1400, '사장교': 2200, '현수교': 3000 }; // 억원/km, 4차로
 const LANE_F = { 2: 0.6, 4: 1, 6: 1.35, 8: 1.7, 10: 2.05 };
 // 국도 (national roads): zones along the route. 0 일반 (at-grade crossings, 80 km/h), 1 자동차전용 (interchanges, 90 km/h), 2 산길 (two lanes over the hills, 60 km/h)
-const NZ_NAME = ['일반', '자동차전용', '산길'], NZ_LIM = [80, 90, 60], NAT_COST = 0.55;
+const NZ_NAME = ['일반', '자동차전용', '산길', '와인딩'], NZ_LIM = [80, 90, 60, 50], NAT_COST = 0.55;
 const IC_COST = { '트럼펫형': 250, '다이아몬드형': 150, '클로버형': 400 };
 const JC_COST = { '트럼펫형': 400, '클로버형': 700, '터빈형': 900 };
 const REST_COST = 120;
@@ -812,7 +814,7 @@ function smoothRaw(P, w) { // moving average, ends fixed
   return out;
 }
 const MIN_R = 2.4, MAX_R = 9; // curve radius in cells (600 m .. 2.25 km)
-function filletPath(V, closed) {
+function filletPath(V, closed, maxR = MAX_R) {
   const n = V.length; if (n < 3) return V.map(p => p.slice());
   const seg = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
   const T = [], info = [];
@@ -823,7 +825,7 @@ function filletPath(V, closed) {
     const cosI = clamp(ux * vx + uy * vy, -1, 1), inner = Math.acos(cosI), turn = Math.PI - inner;
     if (turn < 0.01) { info.push(null); continue; }
     const half = Math.tan(turn / 2);
-    let t = Math.min(MAX_R * half, seg(a, b) * ((!closed && i === 1) ? 0.95 : 0.5), seg(b, c) * ((!closed && i === n - 2) ? 0.95 : 0.5));
+    let t = Math.min(maxR * half, seg(a, b) * ((!closed && i === 1) ? 0.95 : 0.5), seg(b, c) * ((!closed && i === n - 2) ? 0.95 : 0.5));
     info.push({ b, ux, uy, vx, vy, t, R: t / half, turn });
   }
   const out = [];
@@ -906,11 +908,11 @@ function shapeRoute(raw, routes, opt = {}) {
   const draw = P.map(p => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]);
   // the design style may bend the line around hills (between the fixed ends, the approach legs and clicked points)
   if (!ring) { const keep = []; for (let i = 0; i < P.length; i++) if (i === 0 || i === P.length - 1 || (i === 1 && leadS) || (i === P.length - 2 && leadE) || !many0) keep.push(i); P = styleAlign(P, styleOf(opt), keep); }
-  const pts = finishGeom(P, ring); if (!pts) return null;
+  const pts = finishGeom(P, ring, styleOf(opt).wind ? WIND_R : undefined); if (!pts) return null;
   return { pts, snap, ring, draw, style: opt.style || 'hybrid' };
 }
-function finishGeom(P, ring) {
-  P = filletPath(P, ring);
+function finishGeom(P, ring, maxR) {
+  P = filletPath(P, ring, maxR);
   P = resample(P, 0.5); P = chaikin(P, 1); // softens the joins between straights and curves
   if (ring) P[P.length - 1] = P[0].slice();
   P = resample(P, DS);
@@ -918,9 +920,63 @@ function finishGeom(P, ring) {
   if (P.length < 8) return null;
   return P.map(p => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]);
 }
+// 와인딩 산길: a 국도 that climbs a mountain the old way, in switchbacks. A least-cost path on a fine grid that also
+// remembers which way it is heading, so each change of direction costs a little: climbing faster than the grade limit
+// costs a lot, so on a steep face the cheapest line runs across the slope and doubles back (hairpins), staying in a
+// band about 750 m either side of the line that was drawn. Long lines are done in pieces of about 7 km.
+const WIND_R = 1.3; // the widest curve on a winding road: ~325 m (hairpins come out much tighter)
+function windAlign(V, sp, keep) {
+  const RES = 0.5, corr = sp.corr || 3, gmax = sp.g * 0.75, pad = corr + 2, PIECE = 28, KP = 4000, KL = 60; // climbing past ~7 % costs a lot
+  const MV = []; for (const [a, b] of [[1, 0], [1, 1], [2, 1]]) for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) for (const [dx, dy] of [[a * sx, b * sy], [b * sx, a * sy]]) if (!MV.some(m => m[0] === dx && m[1] === dy)) MV.push([dx, dy, Math.hypot(dx, dy) * RES]);
+  const ND = MV.length, ang = MV.map(m => Math.atan2(m[1], m[0])), TC = 0.35, tcost = new Float32Array(ND * ND);
+  for (let a = 0; a < ND; a++) for (let b = 0; b < ND; b++) { let d = Math.abs(ang[a] - ang[b]); if (d > Math.PI) d = 2 * Math.PI - d; tcost[a * ND + b] = d < 0.01 ? 0 : d > 2.4 ? 1e9 : TC * (0.25 + d); }
+  // one piece: from A to B, guided by the drawn polyline G
+  const piece = (A0, B0, Gd) => {
+    let x0 = Math.min(A0[0], B0[0]), y0 = Math.min(A0[1], B0[1]), x1 = Math.max(A0[0], B0[0]), y1 = Math.max(A0[1], B0[1]); for (const p of Gd) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+    x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
+    const nx = Math.floor((x1 - x0) / RES) + 1, ny = Math.floor((y1 - y0) / RES) + 1, N = nx * ny, NS = N * ND;
+    const hg = new Float32Array(N), pen = new Float32Array(N);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const x = x0 + i * RES, y = y0 + j * RES, v = j * nx + i; hg[v] = sampleH(x, y);
+      if (cellAt(MAP.north, x, y)) { pen[v] = 1e9; continue; }
+      const w = waterAt(x, y), land = cellAt(MAP.land, x, y); let p = !land || w === 1 ? 6 : w ? 0.4 : 0;
+      const d = polyDist(x, y, Gd), ov = Math.max(0, d - corr); pen[v] = p + ov * ov * 3 + 0.02 * d; }
+    const node = p => clamp(Math.round((p[1] - y0) / RES), 0, ny - 1) * nx + clamp(Math.round((p[0] - x0) / RES), 0, nx - 1);
+    const dist = new Float64Array(NS).fill(1e18), prev = new Int32Array(NS).fill(-1), done = new Uint8Array(NS), HK = [], HV = [];
+    const hpush = (k, v) => { let i = HK.length; HK.push(k); HV.push(v); while (i > 0) { const p = (i - 1) >> 1; if (HK[p] <= k) break; HK[i] = HK[p]; HV[i] = HV[p]; i = p; } HK[i] = k; HV[i] = v; };
+    const hpop = () => { const top = HV[0], lk = HK.pop(), lv = HV.pop(), n = HK.length; if (n) { let i = 0; while (true) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && HK[c + 1] < HK[c]) c++; if (HK[c] >= lk) break; HK[i] = HK[c]; HV[i] = HV[c]; i = c; } HK[i] = lk; HV[i] = lv; } return top; };
+    const A = node(A0), B = node(B0); if (A === B) return null;
+    const bx = B % nx, by = (B / nx) | 0, hz = v => Math.hypot(v % nx - bx, ((v / nx) | 0) - by) * RES;
+    for (let d = 0; d < ND; d++) { dist[A * ND + d] = 0; hpush(hz(A), A * ND + d); }
+    let end = -1;
+    while (HK.length) { const st = hpop(); if (done[st]) continue; done[st] = 1; const u = (st / ND) | 0, du = st % ND; if (u === B) { end = st; break; } const ux = u % nx, uy = (u / nx) | 0;
+      for (let d = 0; d < ND; d++) { const tc = tcost[du * ND + d]; if (tc >= 1e9) continue; const m = MV[d], qx = ux + m[0], qy = uy + m[1]; if (qx < 0 || qy < 0 || qx >= nx || qy >= ny) continue; const q = qy * nx + qx; if (pen[q] >= 1e9) continue;
+        const L = m[2], gr = Math.abs(hg[q] - hg[u]) / (L * CELL), over = Math.max(0, gr - gmax);
+        const c = dist[st] + L * (1 + (pen[u] + pen[q]) * 0.5 + KP * over * over + KL * over + 3 * gr) + tc, qs = q * ND + d;
+        if (c < dist[qs]) { dist[qs] = c; prev[qs] = st; hpush(c + hz(q), qs); } } }
+    if (end < 0) return null;
+    const out = []; let ld = -1; for (let st = end; st >= 0; st = prev[st]) { const v = (st / ND) | 0, d = st % ND; if (d !== ld || prev[st] < 0) out.push([x0 + (v % nx) * RES, y0 + ((v / nx) | 0) * RES]); ld = d; }
+    out.reverse(); out[0] = A0.slice(); out[out.length - 1] = B0.slice(); return out;
+  };
+  // split the line at the kept points, and long stretches into pieces of about PIECE cells along the drawn line
+  const cum = [0]; for (let i = 1; i < V.length; i++) cum.push(cum[i - 1] + Math.hypot(V[i][0] - V[i - 1][0], V[i][1] - V[i - 1][1]));
+  const at = t => { let i = 1; while (i < V.length - 1 && cum[i] < t) i++; const f = clamp((t - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1), 0, 1); return [V[i - 1][0] + (V[i][0] - V[i - 1][0]) * f, V[i - 1][1] + (V[i][1] - V[i - 1][1]) * f]; };
+  const sub = (t0, t1) => { const g = [at(t0)]; for (let i = 0; i < V.length; i++) if (cum[i] > t0 && cum[i] < t1) g.push(V[i].slice()); g.push(at(t1)); return g; };
+  let out = [V[keep[0]].slice()];
+  for (let k = 0; k < keep.length - 1; k++) {
+    const ta = cum[keep[k]], tb = cum[keep[k + 1]], np = Math.max(1, Math.round((tb - ta) / PIECE));
+    for (let q = 0; q < np; q++) {
+      const t0 = ta + (tb - ta) * q / np, t1 = ta + (tb - ta) * (q + 1) / np, g = sub(t0, t1), a = out[out.length - 1], b = q === np - 1 ? V[keep[k + 1]].slice() : g[g.length - 1];
+      const seg = tb - ta < 2 ? null : piece(a, b, g);
+      if (!seg || seg.length < 2) { out.push(b); continue; }
+      for (let i = 1; i < seg.length; i++) out.push(seg[i]);
+    }
+  }
+  return out;
+}
 // Bend a polyline around high ground: a least-cost path on a fine grid between each pair of kept points,
 // trading extra length against climbing, staying within a corridor around the line that was drawn.
 function styleAlign(V, sp, keep) {
+  if (sp.wind && V.length >= 2) return windAlign(V, sp, keep);
   if (!sp.corr || V.length < 2) return V;
   const RES = 0.5, pad = sp.corr + 3;
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of V) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
@@ -1025,7 +1081,7 @@ function restyleGeom(r, style, others) {
   W2[0] = { p: r.pts[0].slice(), keep: true }; W2[W2.length - 1] = { p: r.pts[r.n - 1].slice(), keep: true };
   const P0 = W2.map(q => q.p), keep = []; W2.forEach((q, i) => { if (q.keep) keep.push(i); });
   const P = r.ring ? P0 : styleAlign(P0, sp, keep);
-  const pts = finishGeom(P, r.ring);
+  const pts = finishGeom(P, r.ring, sp.wind ? WIND_R : undefined);
   return pts;
 }
 
@@ -1153,7 +1209,7 @@ function deriveRoute(r, earlier) {
   // ground, cuts, embankments, tunnels and bridges each have a cost, like a real designer weighing them.
   // each sample uses the design style of its stretch (a route extended in another style mixes them)
   const sa = styleArr(r, n);
-  if (r.cls === 'nat') { r.nz = natZones(r, terr, wat); for (let i = 0; i < n; i++) if (r.nz[i] === 2) sa[i] = 'natm'; } else delete r.nz;
+  if (r.cls === 'nat') { r.nz = natZones(r, terr, wat); for (let i = 0; i < n; i++) if (sa[i] === 'wind') r.nz[i] = 3; else if (r.nz[i] === 2) sa[i] = 'natm'; } else { delete r.nz; for (let i = 0; i < n; i++) if (sa[i] === 'wind') sa[i] = 'econ'; }
   const SPi = sa.map(k => STYLES[k]), mixed = sa.some(k => k !== sa[0]);
   const capCi = SPi.map(sp => 0.7 * sp.cutC + 0.035 * sp.cutC * sp.cutC), capFi = SPi.map(sp => 0.9 * sp.fillC + 0.05 * sp.fillC * sp.fillC);
   const g = Math.max(...SPi.map(sp => sp.g)) * DSM; // max grade (modern lines are flatter, so they need more tunnels and bridges)
@@ -1332,13 +1388,24 @@ function restName(p) {
   const tag = REST_TAG[p.name]; let h = 0; for (const ch of p.name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return tag && (REST_ALWAYS.has(p.name) || h % 100 < 50) ? p.name + tag + '휴게소' : p.name + '휴게소';
 }
+// a rest area's lots reach about 175 m out on both sides for about 200 m each way (and its ramps 450 m each way, close in):
+// no other road may run through that
+function restClear(r, s, others = NET.routes) {
+  const c = r.pts[s];
+  for (const o of others) { if (o === r || !o.pts) continue; const Q = o.pts;
+    let bb = o._rbb; if (!bb || bb.P !== Q) { bb = o._rbb = { P: Q, x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }; for (const q of Q) { bb.x0 = Math.min(bb.x0, q[0]); bb.y0 = Math.min(bb.y0, q[1]); bb.x1 = Math.max(bb.x1, q[0]); bb.y1 = Math.max(bb.y1, q[1]); } }
+    if (c[0] < bb.x0 - 3 || c[0] > bb.x1 + 3 || c[1] < bb.y0 - 3 || c[1] > bb.y1 + 3) continue;
+    for (let k = -8; k <= 8; k++) { const p = r.pts[clamp(s + k, 0, r.n - 1)], lim = Math.abs(k) <= 4 ? 0.85 : 0.2;
+      for (let j = 0; j < Q.length; j += 1) { const dx = Q[j][0] - p[0], dy = Q[j][1] - p[1]; if (dx * dx + dy * dy < lim * lim) return false; } } }
+  return true;
+}
 function autoRests(r, avoid) {
   const out = [], L = r.lenKm;
   const cnt = L < 7 ? 0 : Math.max(1, Math.round(L / 14));
   for (let k = 0; k < cnt; k++) {
     let i = Math.round((r.n - 1) * (k + 0.5) / cnt);
     let ok = -1;
-    for (const clr of [12, 0]) for (let d = 0; d < 60 && ok < 0; d++) for (const s of [i + d, i - d]) { if (s < 8 || s > r.n - 9) continue; let good = true; for (let q = s - 3; q <= s + 3; q++) if (r.st[q] !== 'G') good = false; if (good && clr && !clearOfTunnel(r, s, clr)) good = false; if (good && !avoid.some(a => Math.abs(a - s) < 14)) { ok = s; break; } }
+    for (const clr of [12, 0]) for (let d = 0; d < 60 && ok < 0; d++) for (const s of [i + d, i - d]) { if (s < 8 || s > r.n - 9) continue; let good = true; for (let q = s - 8; q <= s + 8; q++) if (r.st[clamp(q, 0, r.n - 1)] !== 'G') good = false; if (good && clr && !clearOfTunnel(r, s, clr)) good = false; if (good && !avoid.some(a => Math.abs(a - s) < 20) && restClear(r, s)) { ok = s; break; } }
     if (ok >= 0) { const p = nearestPlace(r.pts[ok][0], r.pts[ok][1]); out.push({ i: ok, name: restName(p) }); avoid.push(ok); }
   }
   return out;
@@ -1444,7 +1511,7 @@ function laneZones(r) {
 function natLanes(r, ln) {
   const n = r.n, z = r.nz, runs = []; let a = 0;
   for (let i = 1; i <= n; i++) if (i === n || z[i] !== z[a]) { runs.push({ a, b: i - 1, z: z[a] }); a = i; }
-  for (const R of runs) { if (R.z === 2) { R.l = 2; continue; } let m = 0; for (let i = R.a; i <= R.b; i += 4) m = Math.max(m, laneDemand(r.pts[i][0], r.pts[i][1])); R.l = m >= 480 ? 6 : 4; }
+  for (const R of runs) { if (R.z >= 2) { R.l = 2; continue; } let m = 0; for (let i = R.a; i <= R.b; i += 4) m = Math.max(m, laneDemand(r.pts[i][0], r.pts[i][1])); R.l = m >= 480 ? 6 : 4; }
   // a lane change can't sit on a bridge or near a tunnel: move the zone edge to a clean spot (the zone moves with it)
   const okAt = c => { if (c < 8 || c > n - 9) return false; for (let k = c - 10; k <= c + 10; k++) if (r.st[clamp(k, 0, n - 1)] === 'T') return false; for (let k = c - 5; k <= c + 5; k++) if (r.st[clamp(k, 0, n - 1)] === 'B') return false; return true; };
   for (let k = 1; k < runs.length; k++) {
@@ -1561,7 +1628,7 @@ function buildNetwork() {
       if (!isJcOnly && !endTee) { const g = gnode(r.pts[i][0], r.pts[i][1]); addE(ids[k], g, 0.04, -1); addE(g, ids[k], 0.04, -1); }
       if (k > 0) {
         const len = (i - idx[k - 1]) * DS * KM;
-        const si = segs.length; let lsum = 0, tsum = 0; for (let q = idx[k - 1]; q < i; q++) { const nz = r.nz ? r.nz[q] : -1; lsum += (r.ln ? r.ln[q] : r.lanes) * (nz < 0 ? 2200 : nz === 1 ? 2000 : nz === 2 ? 1100 : 1500); tsum += nz < 0 ? 1 / 100 : 1 / (nz === 1 ? 88 : nz === 2 ? 50 : 68); }
+        const si = segs.length; let lsum = 0, tsum = 0; for (let q = idx[k - 1]; q < i; q++) { const nz = r.nz ? r.nz[q] : -1; lsum += (r.ln ? r.ln[q] : r.lanes) * (nz < 0 ? 2200 : nz === 1 ? 2000 : nz >= 2 ? 1100 : 1500); tsum += nz < 0 ? 1 / 100 : 1 / (nz === 1 ? 88 : nz === 2 ? 50 : nz === 3 ? 42 : 68); }
         const m = Math.max(1, i - idx[k - 1]); segs.push({ r, a: idx[k - 1], b: i, len, t0: len * tsum / m, cap: lsum / m, f: 0 });
         addE(ids[k - 1], ids[k], 0, si); addE(ids[k], ids[k - 1], 0, si);
       }
@@ -1883,7 +1950,7 @@ function loop() { if (UI.dirty && !$('drive').hidden === false) { } if (UI.dirty
 // ---------- preview & build ----------
 let prevTimer = 0;
 function makePreview(raw, final) {
-  const g = shapeRoute(raw, NET.routes, { style: UI.style });
+  const g = shapeRoute(raw, NET.routes, { style: curStyle() });
   if (!g) { UI.preview = null; return null; }
   const r = { id: -1, name: '', num: 0, lanes: 4, lanesFixed: 0, mode: UI.mode, raw, ...g, cls: UI.cls === 'nat' ? 'nat' : undefined };
   previewDerive(r);
@@ -1897,11 +1964,12 @@ function previewDerive(r, others = NET.routes) {
   r.jcList = r.cross.map(c => ({ i: c.ia, jc: { a: r, type: '클로버형' } })).concat(r.tees.map(t => ({ i: t.ia, jc: { a: r, type: '트럼펫형' } })));
   laneZones(r); if (r.nz) r.xList = r.xList.filter(x => r.nz[x.i] !== 1); r.cost = routeCost(r);
 }
-const styleBtns = (cls, cur) => STYLE_KEYS.map(k => `<button data-style="${k}" class="${k === cur ? 'on' : ''}">${STYLES[k].name}<small>${STYLES[k].sub}</small></button>`).join('');
+const styleBtns = (cls, cur) => styleKeys(cls).map(k => `<button data-style="${k}" class="${k === cur ? 'on' : ''}">${STYLES[k].name}<small>${STYLES[k].sub}</small></button>`).join('');
+const curStyle = () => UI.style === 'wind' && UI.cls !== 'nat' ? 'hybrid' : UI.style; // the winding mountain road is for 국도 only
 function renderStyleBar() {
   const b = $('styleBar'); if (!b) return;
   b.hidden = UI.tool !== 'draw';
-  b.innerHTML = '<span style="align-self:center;font-size:12px;color:var(--dim);padding:0 4px">도로 종류</span>' + [['hw', '고속도로', '유료·IC'], ['nat', '국도', '무료·교차로']].map(([k, t, s]) => `<button data-cls="${k}" class="${(UI.cls === 'nat' ? 'nat' : 'hw') === k ? 'on' : ''}">${t}<small>${s}</small></button>`).join('') + '<span style="align-self:center;font-size:12px;color:var(--dim);padding:0 4px 0 10px">설계 방식</span>' + styleBtns('', UI.style);
+  b.innerHTML = '<span style="align-self:center;font-size:12px;color:var(--dim);padding:0 4px">도로 종류</span>' + [['hw', '고속도로', '유료·IC'], ['nat', '국도', '무료·교차로']].map(([k, t, s]) => `<button data-cls="${k}" class="${(UI.cls === 'nat' ? 'nat' : 'hw') === k ? 'on' : ''}">${t}<small>${s}</small></button>`).join('') + '<span style="align-self:center;font-size:12px;color:var(--dim);padding:0 4px 0 10px">설계 방식</span>' + styleBtns(UI.cls, curStyle());
 }
 $('styleBar').addEventListener('click', e => { const c = e.target.closest('[data-cls]'); if (c) { UI.cls = c.dataset.cls === 'nat' ? 'nat' : 'hw'; try { localStorage.setItem('hannuri_cls', UI.cls); } catch (_) { } renderStyleBar(); if (UI.stroke && UI.stroke.length > 1) schedulePreview(UI.stroke); else if (UI.proPts && UI.proPts.length > 1) schedulePreview(UI.proPts); return; }
   const t = e.target.closest('[data-style]'); if (!t) return; UI.style = t.dataset.style; try { localStorage.setItem('hannuri_style', UI.style); } catch (_) { } renderStyleBar(); if (UI.stroke && UI.stroke.length > 1) schedulePreview(UI.stroke); else if (UI.proPts && UI.proPts.length > 1) schedulePreview(UI.proPts); });
@@ -1925,13 +1993,13 @@ function openExtend(raw) {
   const info = () => { const n = pv.tunnels.reduce((s2, t) => s2 + t.len, 0), b = pv.bridges.reduce((s2, t) => s2 + t.len, 0);
     return `<div class="kv"><span>새 구간</span><b>${pv.lenKm.toFixed(1)}km · 터널 ${(n / 1000).toFixed(1)}km · 교량 ${(b / 1000).toFixed(1)}km</b><span>늘어나는 공사비</span><b>약 ${fmtMoney(pv.cost)}</b><span>건설 후 남는 예산</span><b class="${totalCost() + pv.cost > BUDGET ? 'over' : ''}">약 ${fmtMoney(BUDGET - totalCost() - pv.cost)}</b></div>`; };
   modal(`<h2>${esc(r.num)}번 ${esc(r.name)} 연장</h2><p>${esc(endName)} 쪽 끝에서 더 이어요. 이름·번호는 그대로이고, 차로 수는 새 구간의 교통량에 맞춰져요. 새 구간의 설계 방식은 따로 고를 수 있어요 (지금 이 끝은 ${STYLES[was].name}).</p>
-  <label>새 구간 설계 방식</label><div class="stylesw" id="eStyle">${styleBtns('', X.style)}</div>
+  <label>새 구간 설계 방식</label><div class="stylesw" id="eStyle">${styleBtns(X.r.cls, X.style)}</div>
   <div id="eInfo">${info()}</div>
   <div class="btns"><button class="btn go" id="eOk">연장하기</button><button class="btn" id="eNo">취소</button></div>`);
   $('eStyle').onclick = e => { const t = e.target.closest('[data-style]'); if (!t || t.dataset.style === X.style) return; const old = X.style; X.style = t.dataset.style;
     const q = makeExtPreview(raw, X);
     if (!q || q.pts.some(p => cellAt(MAP.north, p[0], p[1]))) { toast(q ? '이 방식으로는 나라 밖(중국·러시아)을 지나요' : '이 방식으로는 이어 그릴 수 없어요'); X.style = old; pv = makeExtPreview(raw, X); return; }
-    pv = q; $('eStyle').innerHTML = styleBtns('', X.style); $('eInfo').innerHTML = info(); };
+    pv = q; $('eStyle').innerHTML = styleBtns(X.r.cls, X.style); $('eInfo').innerHTML = info(); };
   $('eNo').onclick = () => { closeModal(); UI.preview = null; UI.dirty = true; };
   $('eOk').onclick = () => {
     closeModal(); UI.preview = null; UI.sel = r.id;
@@ -1975,7 +2043,7 @@ function openCut() {
   };
 }
 
-function natZoneKm(r) { const k = [0, 0, 0]; if (r.nz) for (let i = 0; i < r.n - 1; i++) k[r.nz[i]] += DSM / 1000; return k; }
+function natZoneKm(r) { const k = [0, 0, 0, 0]; if (r.nz) for (let i = 0; i < r.n - 1; i++) k[r.nz[i]] += DSM / 1000; return k; }
 function natRuns(r) { const R = []; if (!r.nz) return R; let a = 0; for (let i = 1; i <= r.n; i++) if (i === r.n || r.nz[i] !== r.nz[a]) { R.push({ a, b: i - 1, z: r.nz[a], km: (i - 1 - a) * DSM / 1000 }); a = i; } return R; }
 function zoneLine(r) { const k = natZoneKm(r); return NZ_NAME.map((t, z) => k[z] > 0.05 ? `${t} ${k[z].toFixed(1)}km (${NZ_LIM[z]}km/h)` : '').filter(Boolean).join(' · ') + ` · 평면 교차로 ${(r.xList || []).length}곳`; }
 function openBuild(raw) {
@@ -1991,7 +2059,7 @@ function openBuild(raw) {
   ${r.cls === 'nat' ? `<div><b>${r.icList.length + r.cross.length + r.tees.length}곳</b><small>입체 나들목</small></div><div><b>${(r.xList || []).length}곳</b><small>평면 교차로</small></div><div><b>${natZoneKm(r)[1].toFixed(1)}km</b><small>자동차전용</small></div>` : `<div><b>${r.icList.length + 2 - r.tees.length}곳</b><small>IC</small></div><div><b>${r.cross.length + r.tees.length}곳</b><small>JC</small></div><div><b>${r.restList.length}곳</b><small>휴게소</small></div>`}`; };
   modal(`<h2>${nat ? '새 국도 건설' : '새 고속도로 건설'}</h2>
   <div class="row2"><div><label>노선 이름</label><input type="text" id="bName" maxlength="20" value="${esc(name)}"></div><div><label>노선 번호</label><input type="number" id="bNum" min="1" max="999" value="${num}"></div></div>
-  <label>설계 방식</label><div class="stylesw" id="bStyle">${styleBtns('', r.style)}</div>
+  <label>설계 방식</label><div class="stylesw" id="bStyle">${styleBtns(r.cls, r.style)}</div>
   <label>차로 수</label>
   ${pro ? `<select id="bLanes"><option value="0">자동 (구간별 교통량 따라)</option>${(nat ? [2, 4, 6] : [4, 6, 8, 10]).map(l => `<option value="${l}">왕복 ${l}차로 (전 구간)</option>`).join('')}</select>` : ''}
   <div id="bLaneTxt" style="font-size:13px;color:var(--dim);margin:2px 0 6px"></div>
@@ -2010,7 +2078,7 @@ function openBuild(raw) {
   if (pro) $('bLanes').onchange = upd;
   $('bStyle').onclick = e => { const t = e.target.closest('[data-style]'); if (!t || t.dataset.style === r.style) return; UI.style = t.dataset.style; try { localStorage.setItem('hannuri_style', UI.style); } catch (_) { } renderStyleBar();
     const q = makePreview(raw, true); if (!q) return; if (q.pts.some(p => cellAt(MAP.north, p[0], p[1]))) { toast('이 방식으로는 나라 밖(중국·러시아)을 지나요'); UI.style = r.style; renderStyleBar(); UI.preview = r; return; }
-    r = q; $('bStyle').innerHTML = styleBtns('', r.style); upd(); };
+    r = q; $('bStyle').innerHTML = styleBtns(r.cls, r.style); upd(); };
   $('bCancel').onclick = () => { closeModal(); UI.preview = null; UI.dirty = true; };
   $('bOk').onclick = () => {
     upd();
@@ -2074,7 +2142,7 @@ function routeDetail(r) {
   const status = r.vc ? (maxvc < 0.9 ? '원활' : maxvc < 1.2 ? '서행 구간 있음' : '정체 구간 있음') : '계산 중';
   let h = `<div class="det"><div class="top"><canvas width="88" height="100" data-sh="${esc(r.num)}" data-nat="${r.cls === 'nat' ? 1 : ''}"></canvas><div style="flex:1">
   <input type="text" data-f="name" value="${esc(r.name)}" maxlength="20"><div style="display:flex;gap:6px;margin-top:6px;align-items:center"><span style="font-size:12px;color:var(--dim)">번호</span><input type="number" data-f="num" value="${esc(r.num)}" style="width:80px"></div></div></div>
-  <div class="kv"><span>구간</span><b>${esc(r.startName)} ↔ ${esc(r.endName)}</b><span>길이</span><b>${r.lenKm.toFixed(1)}km</b><span>설계 방식</span><b><select data-f="style">${r.styleRuns ? `<option value="" selected>구간별 섞임 (${styleMix(r).map(([k, km]) => STYLES[k].name + ' ' + km.toFixed(1) + 'km').join(' · ')})</option>` : ''}${STYLE_KEYS.map(k => `<option value="${k}" ${!r.styleRuns && k === (STYLES[r.style] ? r.style : 'hybrid') ? 'selected' : ''}>${r.styleRuns ? '전체를 ' : ''}${STYLES[k].name} · ${STYLES[k].sub}</option>`).join('')}</select></b>
+  <div class="kv"><span>구간</span><b>${esc(r.startName)} ↔ ${esc(r.endName)}</b><span>길이</span><b>${r.lenKm.toFixed(1)}km</b><span>설계 방식</span><b><select data-f="style">${r.styleRuns ? `<option value="" selected>구간별 섞임 (${styleMix(r).map(([k, km]) => STYLES[k].name + ' ' + km.toFixed(1) + 'km').join(' · ')})</option>` : ''}${styleKeys(r.cls).map(k => `<option value="${k}" ${!r.styleRuns && k === (STYLES[r.style] ? r.style : 'hybrid') ? 'selected' : ''}>${r.styleRuns ? '전체를 ' : ''}${STYLES[k].name} · ${STYLES[k].sub}</option>`).join('')}</select></b>
   <span>차로</span><b>${pro ? `<select data-f="lanes"><option value="0" ${!r.lanesFixed ? 'selected' : ''}>자동 · ${r.lanesFixed ? '교통량 따라' : laneTxt(r)}</option>${(r.cls === 'nat' ? [2, 4, 6] : [4, 6, 8, 10]).map(l => `<option value="${l}" ${l === r.lanesFixed ? 'selected' : ''}>왕복 ${l}차로 (전 구간)</option>`).join('')}</select>` : laneTxt(r)}</b>
   <span>공사비</span><b>${fmtMoney(r.cost)}</b><span>교통</span><b style="color:${r.vc ? VC_COL(maxvc) : '#fff'}">${status}</b></div>`;
   const li = (txt, sub, extra, at) => `<div class="li" data-at="${at}"><span class="n">${txt} <small>${sub}</small></span>${extra || ''}</div>`;
@@ -2082,7 +2150,7 @@ function routeDetail(r) {
   if (r.bridges.length) { h += '<h4>교량</h4>'; for (const [k, b] of r.bridges.entries()) h += li(esc(b.name), (b.len / 1000).toFixed(2) + 'km', pro ? `<select data-bt="${k}">${BRIDGE_TYPES.map(t => `<option ${t === b.type ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<small>${b.type}</small>`, b.a); }
   if (r.tunnels.length) { h += '<h4>터널</h4>'; for (const t of r.tunnels) h += li(esc(t.name), (t.len / 1000).toFixed(2) + 'km', '', t.a); }
   if (r.cls === 'nat') {
-    h += '<h4>구간 (자동)</h4>'; for (const R of natRuns(r)) h += li(NZ_NAME[R.z] + ' 구간', R.km.toFixed(1) + 'km · 제한 ' + NZ_LIM[R.z] + 'km/h', `<small>${R.z === 1 ? '입체 나들목만' : R.z === 2 ? '왕복 2차로 산길' : '신호 교차로'}</small>`, R.a);
+    h += '<h4>구간 (자동)</h4>'; for (const R of natRuns(r)) h += li(NZ_NAME[R.z] + ' 구간', R.km.toFixed(1) + 'km · 제한 ' + NZ_LIM[R.z] + 'km/h', `<small>${R.z === 1 ? '입체 나들목만' : R.z === 2 ? '왕복 2차로 산길' : R.z === 3 ? '왕복 2차로 꼬부랑 산길' : '신호 교차로'}</small>`, R.a);
     if ((r.xList || []).length) { h += '<h4>평면 교차로</h4>'; for (const x of r.xList) h += li(esc(x.name), x.four ? '사거리 · 신호' : '삼거리 · 신호', '', x.i); }
   }
   h += r.cls === 'nat' ? '<h4>나들목 (입체)</h4>' : '<h4>IC</h4>';
@@ -2193,12 +2261,15 @@ function proDown(e) {
       const g = nearestGround(r, i, 3);
       if (g < 0) { toast('교량이나 터널 위에는 IC를 놓을 수 없어요'); return; }
       if (r.icList.some(c => Math.abs(c.i - g) < 8) || r.jcList.some(j => Math.abs(j.i - g) < 8) || g < 4 || g > r.n - 5) { toast('다른 IC·JC와 너무 가까워요'); return; }
+      if (r.restList.some(c => Math.abs(c.i - g) < 18)) { toast('휴게소와 너무 가까워요 (진출입로가 겹쳐요)'); return; }
       const pl = nearestPlace(r.pts[g][0], r.pts[g][1]);
       let nm = pl.name + ' IC'; if (r.icList.some(c => c.name === nm)) nm = pl.name + '2 IC';
       UI.sel = r.id; tryChange(() => { ensurePro(r); r.ics.push({ i: g, type: '트럼펫형', name: nm }); r.ics.sort((a, b) => a.i - b.i); });
     } else {
-      let ok = true; for (let q = i - 3; q <= i + 3; q++) if (r.st[clamp(q, 0, r.n - 1)] !== 'G') ok = false;
-      if (!ok) { toast('휴게소는 교량·터널이 아닌 평지 구간에만 놓을 수 있어요'); return; }
+      let ok = true; for (let q = i - 8; q <= i + 8; q++) if (r.st[clamp(q, 0, r.n - 1)] !== 'G') ok = false;
+      if (!ok) { toast('휴게소는 진출입로까지 교량·터널이 없는 평지 구간에만 놓을 수 있어요'); return; }
+      if (r.icList.some(c => Math.abs(c.i - i) < 18) || r.jcList.some(j => Math.abs(j.i - i) < 18)) { toast('IC·JC와 너무 가까워요 (진출입로가 겹쳐요)'); return; }
+      if (!restClear(r, i)) { toast('바로 옆에 다른 도로가 있어서 휴게소를 놓을 수 없어요'); return; }
       if (r.restList.some(c => Math.abs(c.i - i) < 10)) { toast('다른 휴게소와 너무 가까워요'); return; }
       const pl = nearestPlace(r.pts[i][0], r.pts[i][1]); let nm = restName(pl); if (NET.routes.some(q => q.restList.some(c => c.name === nm))) nm = nm.replace(/휴게소$/, '2휴게소');
       UI.sel = r.id; tryChange(() => { ensurePro(r); r.rests.push({ i, name: nm }); r.rests.sort((a, b) => a.i - b.i); });
@@ -2275,7 +2346,7 @@ function closeModal() { $('modal').hidden = true; }
 let toastT = 0; function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 2600); }
 function showHelp() {
   modal(`<h2>한누리 고속도로</h2><p style="font-size:14px;line-height:1.6">고속도로가 거의 없는 나라 한누리의 도로 설계자가 됐어요. 처음에는 서울과 부산을 잇는 경부고속도로(1번) 하나만 지어져 있어요. 지도에는 북한까지 한반도 전체가 들어 있어서 휴전선을 넘어 평양·신의주·청진까지 이을 수 있어요. 100조 원으로 도시를 잇고, 직접 달려 보세요.</p>
-  <div class="kv" style="font-size:14px"><span>간편 모드</span><b>도시에서 도시로 쭉 그으면 터널·교량·IC·JC·휴게소가 자동으로 들어가요</b><span>설계 방식</span><b>그리기 전에 위쪽에서 골라요. 최신형은 교량·터널로 곧게(비쌈), 절약형은 평지로 돌아서(쌈), 하이브리드는 그 중간이에요. 차로 수는 지나는 지역 교통량에 따라 구간별로 정해져요</b><span>프로 모드</span><b>점을 찍어 노선을 그리고, 차로 수·교량 형식·IC와 JC 모양·휴게소 위치를 직접 정해요</b><span>목표</span><b>전국 이동시간을 줄이고, 빨갛게 막히는 수도권을 순환선이나 우회 노선으로 풀어요</b><span>달리기</span><b>노선을 골라 3D로 운전해요. ↑↓ 속도, ←→ 차로, E로 휴게소·IC·JC</b><span>지도</span><b>두 손가락으로 끌어 이동, 집거나 휠로 확대해요</b></div>
+  <div class="kv" style="font-size:14px"><span>간편 모드</span><b>도시에서 도시로 쭉 그으면 터널·교량·IC·JC·휴게소가 자동으로 들어가요</b><span>설계 방식</span><b>그리기 전에 위쪽에서 골라요. 최신형은 교량·터널로 곧게(비쌈), 절약형은 평지로 돌아서(쌈), 하이브리드는 그 중간이에요. 국도에는 산을 꼬불꼬불 지그재그로 올라가는 와인딩 산길도 있어요. 차로 수는 지나는 지역 교통량에 따라 구간별로 정해져요</b><span>프로 모드</span><b>점을 찍어 노선을 그리고, 차로 수·교량 형식·IC와 JC 모양·휴게소 위치를 직접 정해요</b><span>목표</span><b>전국 이동시간을 줄이고, 빨갛게 막히는 수도권을 순환선이나 우회 노선으로 풀어요</b><span>달리기</span><b>노선을 골라 3D로 운전해요. ↑↓ 속도, ←→ 차로, E로 휴게소·IC·JC</b><span>지도</span><b>두 손가락으로 끌어 이동, 집거나 휠로 확대해요</b></div>
   <div class="btns"><button class="btn go" id="hOk">시작하기</button></div>`);
   $('hOk').onclick = closeModal;
 }
@@ -2411,7 +2482,7 @@ function computeSep(R) {
   R.sepZones = []; R.tunEnds = tun.flat();
   if (!tun.length) return;
   // things that must not sit inside a separated stretch: interchange ramps, junctions, rest areas, big cable bridges, route ends
-  const r = R.r, blk = evList(R).map(e => { const m = e.type === 'rest' ? 360 : e.type === 'jc' ? 620 : 470; return [e.s - m, e.s + m]; });
+  const r = R.r, blk = evList(R).map(e => { const m = e.type === 'rest' ? 470 : e.type === 'jc' ? 620 : 470; return [e.s - m, e.s + m]; });
   for (const b of (r.bridges || []).filter(b => b.type === '사장교' || b.type === '현수교')) blk.push([S[kOf(R, b.a)] - 30, S[kOf(R, b.b)] + 30]);
   blk.push([-1e9, (r.tees || []).some(t => !t.end) ? 520 : 100], [R.len - ((r.tees || []).some(t => t.end) ? 520 : 100), 1e9]);
   const hits = (z0, z1) => blk.some(([a, b]) => b > z0 && a < z1);
@@ -2435,7 +2506,7 @@ function hwAt(R, s) { const [k, t] = idxAt(R, s); return lerp(R.HW[k], R.HW[k + 
 function lnAt(R, s) { const [k, t] = idxAt(R, s); return lerp(R.LN[k], R.LN[k + 1], t); }
 const nlK = (R, k) => Math.round(R.LN[clamp(k, 0, R.M - 1)]); // whole lanes at an event (never inside a taper)
 const nlAt = (R, s) => Math.max(1, Math.floor(lnAt(R, s) + 0.25)); // lanes that can be driven here
-const nzAt = (R, s) => R.NZ ? R.NZ[idxAt(R, clamp(s, 0, R.len))[0]] : -1; // 국도 zone: 0 일반, 1 자동차전용, 2 산길
+const nzAt = (R, s) => R.NZ ? R.NZ[idxAt(R, clamp(s, 0, R.len))[0]] : -1; // 국도 zone: 0 일반, 1 자동차전용, 2 산길, 3 와인딩
 const limAt = (R, s) => R.NZ ? NZ_LIM[nzAt(R, s)] : nlAt(R, s) >= 3 ? 110 : 100; // speed limit (km/h)
 function sepAt(R, s) { if (!R.SEP) return 0; const [k, t] = idxAt(R, s); return R.SEP[k] + (R.SEP[k + 1] - R.SEP[k]) * t; }
 const sgn0 = l => l > 0 ? 1 : l < 0 ? -1 : 0;
@@ -2470,6 +2541,7 @@ function roadTex(nl, solid, nz, xedge) {
   if (!(nz >= 0)) { x.fillStyle = '#7d7a74'; x.fillRect(px(-1.0), 0, px(1.0) - px(-1.0), 256); }
   else if (nz === 1) { x.fillStyle = '#86837d'; x.fillRect(px(-0.8), 0, px(0.8) - px(-0.8), 256); }
   else if (nz === 0) { x.fillStyle = '#6c6a66'; x.fillRect(px(-1.4), 0, px(1.4) - px(-1.4), 256); }
+  else if (nz === 3) { } // 와인딩: plain asphalt down the middle, only the double yellow centre line (drawn below)
   else { // 산길: a 4 m yellow hatched centre island (안전지대) between two yellow lines, one diagonal every 4 m
     x.save(); x.beginPath(); x.rect(px(-1.85), 0, px(1.85) - px(-1.85), 256); x.clip(); x.fillStyle = '#f0c228';
     const vy = 256 / 20; for (let m = -8; m < 28; m += 4) { const y0 = m * vy; x.beginPath(); x.moveTo(px(-1.85), y0); x.lineTo(px(-1.85), y0 + 0.45 * vy); x.lineTo(px(1.85), y0 + 4.15 * vy); x.lineTo(px(1.85), y0 + 3.7 * vy); x.closePath(); x.fill(); }
@@ -2477,7 +2549,8 @@ function roadTex(nl, solid, nz, xedge) {
   }
   const line = (l, w, col, dash) => { x.fillStyle = col; const a = px(l - w / 2), b = px(l + w / 2); if (dash) x.fillRect(a, 0, Math.max(2, b - a), 256 * 8 / 20); else x.fillRect(a, 0, Math.max(2, b - a), 256); };
   for (const s of [-1, 1]) {
-    if (nz >= 0) line(s * (nz === 2 ? 1.92 : 1.95), 0.18, '#f0c228'); // 국도: the line next to the median is the yellow centre line
+    if (nz === 3) line(s * 0.16, 0.15, '#f0c228'); // 와인딩: one double yellow centre line
+    else if (nz >= 0) line(s * (nz === 2 ? 1.92 : 1.95), 0.18, '#f0c228'); // 국도: the line next to the median is the yellow centre line
     else line(s * 2.0, 0.18, '#f4f4f0'); // expressways: white edge line on the median side too
     for (let k = 1; k < nl; k++) line(s * (2.0 + k * 3.6), 0.16, '#f4f4f0', !solid);
     if (xedge) { x.fillStyle = '#f4f4f0'; const a = px(s * (2.0 + nl * 3.6) - 0.15), b = px(s * (2.0 + nl * 3.6) + 0.15); for (let q = 0; q < 4; q++) x.fillRect(Math.min(a, b), q * 64, Math.abs(b - a), 32); } // 변속차로: a thick dashed line, 2.5 m on and 2.5 m off
@@ -3697,7 +3770,7 @@ function buildRoute(R) {
   }
   const cvRuns = (a, b) => { const out = []; let st = -1; for (let k = a; k <= b; k++) { const on = R.cv[k] && R.ST[k] !== 1; if (on && st < 0) st = k; if ((!on || k === b) && st >= 0) { const e = on ? k : k - 1; if (e - st >= 1) out.push([st, e]); st = -1; } } return out; };
   R.rz = new Uint8Array(M);
-  for (const e of evList(R)) { const rg = e.type === 'rest' ? 360 : e.type === 'jc' ? (e.jc.jc.type === '터빈형' ? 580 : 490) + 170 : 480 + 170; /* + the 변속차로 taper beyond each ramp end */ for (let k = 0; k < M; k++) if (Math.abs(R.S[k] - e.s) < rg) R.rz[k] = 1; }
+  for (const e of evList(R)) { const rg = e.type === 'rest' ? 450 + 170 : e.type === 'jc' ? (e.jc.jc.type === '터빈형' ? 580 : 490) + 170 : 480 + 170; /* + the 변속차로 taper beyond each ramp end */ for (let k = 0; k < M; k++) if (Math.abs(R.S[k] - e.s) < rg) R.rz[k] = 1; }
   // 국도 at-grade crossings: no guardrail or roadside clutter where the side roads come in
   R.xs = (r.xList || []).map(x => ({ x, s: R.S[kOf(R, x.i)] }));
   for (const X of R.xs) for (let k = 0; k < M; k++) if (Math.abs(R.S[k] - X.s) < 45) R.rz[k] = 1;
@@ -3718,7 +3791,7 @@ function buildRoute(R) {
     else for (const sh of roadShape(hw)) sweep(rkey(t, a) + nl, F, sh, 20);
     const nz = R.NZ && t !== 1 ? R.NZ[a] : -1;
     if (nz === 0) natMedianRail(R, a, b); // 일반 구간: a low steel guardrail median with gaps at the crossings
-    if (nz !== 0 && nz !== 2) { // expressways and 자동차전용 국도: tall concrete barrier (산길 has only paint)
+    if (nz !== 0 && !(nz >= 2)) { // expressways and 자동차전용 국도: tall concrete barrier (산길 and 와인딩 have only paint)
     // modern tall concrete median barrier with a coloured delineation band
     // (built as two halves: where the carriageways part, each keeps its own barrier with a plain back face)
     if (t !== 1 && R.NZ) { // 국도: an 0.81 m New Jersey barrier with 눈부심 방지판 along the top
@@ -4417,9 +4490,9 @@ function buildFacilities(R) {
         const tab = e.name.replace(/\s*(JC|IC|입체교차로|교차로)$/, '') + (/JC$/.test(e.name) ? '분기점' : '');
         for (const D of [2000, 1000, 500]) if (D < gap - 150) gantry(d, e.s - d * D, { kind: 'jc', o: { name: e.name, dist: D, num: o.num, onat: o.cls === 'nat', ways, rname: o.name, no: e.no, tab } });
       }
-      if (e.type === 'rest') { // side signs measured from where the rest-area ramp leaves (330 m before it)
-        const nx = travel.find(q => q.type === 'rest' && (q.s - e.s) * d > 400), sx = e.s - d * 330;
-        for (const D of [1000, 350]) if (D + 330 < gap - 150 || D === 350) cant(d, sx - d * D, { kind: 'rest', o: { name: e.name, dist: D, next: nx ? nx.name : null, nextD: nx ? Math.round(Math.abs(nx.s - e.s) / 1000) * 1000 || 1000 : 0 } }, 5.4, 4.4);
+      if (e.type === 'rest') { // side signs measured from where the rest-area ramp leaves (450 m before it)
+        const nx = travel.find(q => q.type === 'rest' && (q.s - e.s) * d > 400), sx = e.s - d * 450;
+        for (const D of [1000, 350]) if (D + 450 < gap - 150 || D === 350) cant(d, sx - d * D, { kind: 'rest', o: { name: e.name, dist: D, next: nx ? nx.name : null, nextD: nx ? Math.round(Math.abs(nx.s - e.s) / 1000) * 1000 || 1000 : 0 } }, 5.4, 4.4);
       }
       // distance confirmation after event
       const after = travel.filter(q => (q.s - e.s) * d > 300 && q.type !== 'rest').slice(0, 2);
@@ -4929,7 +5002,7 @@ function prepareExit(R, e, d) {
     const info = G.restInfo.find(q => q.R === R && q.c.i === e.i && q.sd === d); if (!info) return null;
     const hwI = hwAt(R, info.s0), P1 = posAt(R, info.s0 - d * 110, d * (hwI + 40), {}), P2 = posAt(R, info.s0 - d * 50, d * (hwI + 46), {});
     const T = makeTrack(info.rin.concat([[P1.x, info.ty(P1.x, P1.z), P1.z], [P2.x, info.ty(P2.x, P2.z), P2.z]]), { hw: 3.8, free0: 70, free1: 140, label: e.name, road: e.name, onEnd: () => { DRV.v = 0; doEvent(Object.assign({}, e, { restInfo: info, d })); } });
-    return T ? { T, sStart: info.s0 - d * 330, lat: hwI + 1 } : null;
+    return T ? { T, sStart: info.s0 - d * 450, lat: hwI + 4 } : null;
   }
   return null;
 }
@@ -5274,10 +5347,12 @@ function buildRest(R, c) {
         for (let u = -180 - d; u <= 180 + d; u += 5) { at(u, hw + 156 + d); G.CQhi.push(g.x, g.z, y); }
         for (const ue of [-180 - d, 180 + d]) for (let l = hw + 2; l <= hw + 156 + d; l += 5) { at(ue, l); G.CQhi.push(g.x, g.z, y); } } }
     // the lot is flat at the road's height here; on a slope the ramps take up the difference evenly
-    const hin = posAt(R, clamp(s0 - sd * 330, 0, R.len), 0, {}).y - Y, hout = posAt(R, clamp(s0 + sd * 330, 0, R.len), 0, {}).y - Y, eIn = gU * (-sd * 175), eOut = gU * (sd * 175);
+    const hin = posAt(R, clamp(s0 - sd * 450, 0, R.len), 0, {}).y - Y, hout = posAt(R, clamp(s0 + sd * 450, 0, R.len), 0, {}).y - Y, eIn = gU * (-sd * 175), eOut = gU * (sd * 175);
     const rampLo0 = G.CQlo.length;
-    const rin = rampLocal(R, s0, sd, [[-sd * 330, hw + 1, 'm'], [-sd * 280, hw + 4, lerp(hin, eIn, 0.2)], [-sd * 225, hw + 16, lerp(hin, eIn, 0.58)], [-sd * 175, hw + 30, eIn]]);
-    const rout = rampLocal(R, s0, sd, [[sd * 175, hw + 30, eOut], [sd * 225, hw + 16, lerp(hout, eOut, 0.58)], [sd * 280, hw + 4, lerp(hout, eOut, 0.2)], [sd * 330, hw + 1, 'm']]);
+    // 감속차로 then ramp, like an IC: the paved taper (buildTapers) widens the road to 4 m off its edge over 160 m, the
+    // ramp runs beside the road for a while, then bends out gently into the lot's aisle; leaving is the same in reverse
+    const rin = rampLocal(R, s0, sd, [[-sd * 450, hw + 4, 'm'], [-sd * 380, hw + 5, lerp(hin, eIn, 0.12)], [-sd * 310, hw + 9, lerp(hin, eIn, 0.35)], [-sd * 245, hw + 18, lerp(hin, eIn, 0.68)], [-sd * 195, hw + 27, lerp(hin, eIn, 0.93)], [-sd * 170, hw + 30, eIn]]);
+    const rout = rampLocal(R, s0, sd, [[sd * 170, hw + 30, eOut], [sd * 195, hw + 27, lerp(hout, eOut, 0.93)], [sd * 245, hw + 18, lerp(hout, eOut, 0.68)], [sd * 310, hw + 9, lerp(hout, eOut, 0.35)], [sd * 380, hw + 5, lerp(hout, eOut, 0.12)], [sd * 450, hw + 4, 'm']]);
     const rampLo1 = G.CQlo.length;
     G.restInfo.push({ R, c, s0, sd, y: Y + 0.06, ty: (x, z) => Y + 0.06 + tiltY(x, z), rin, rout });
     const PAINT = 0.09, carYaw = u => Q(u, 60).yaw + Math.PI / 2;
