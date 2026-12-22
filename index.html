@@ -928,7 +928,7 @@ function finishGeom(P, ring, maxR) {
 // band about 750 m either side of the line that was drawn. Long lines are done in pieces of about 7 km.
 const WIND_R = 1.3; // the widest curve on a winding road: ~325 m (hairpins come out much tighter)
 function windAlign(V, sp, keep) {
-  const RES = 0.75, corr = sp.corr || 3, gmax = sp.g * 0.75, pad = corr + 2, PIECE = 28, KP = 4000, KL = 60; // climbing past ~7 % costs a lot
+  const RES = 0.5, corr = sp.corr || 3, gmax = sp.g * 0.75, pad = corr + 2, PIECE = 28, KP = 20000, KL = 200; // climbing faster than the limit costs a lot, so the line stays on the hillside instead of leaving it to cuts and bridges // climbing past ~7 % costs a lot
   const MV = []; for (const [a, b] of [[1, 0], [1, 1], [2, 1]]) for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) for (const [dx, dy] of [[a * sx, b * sy], [b * sx, a * sy]]) if (!MV.some(m => m[0] === dx && m[1] === dy)) MV.push([dx, dy, Math.hypot(dx, dy) * RES]);
   const ND = MV.length, ang = MV.map(m => Math.atan2(m[1], m[0])), TC = 0.35, tcost = new Float32Array(ND * ND);
   for (let a = 0; a < ND; a++) for (let b = 0; b < ND; b++) { let d = Math.abs(ang[a] - ang[b]); if (d > Math.PI) d = 2 * Math.PI - d; tcost[a * ND + b] = d < 0.01 ? 0 : d > 1.65 ? 1e9 : TC * (0.25 + d); }
@@ -3185,13 +3185,14 @@ function buildWorld() {
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
       const m = new THREE.Mesh(g, rmat); m.material.side = THREE.DoubleSide; world.add(m);
-      for (let k = 0; k < n - 1; k++) { const x = P[k][0] * CELL, z = P[k][1] * CELL, key = Math.floor(x / 250) * 100000 + Math.floor(z / 250); let L = RVH.get(key); if (!L) RVH.set(key, L = []); L.push(x, z, P[k + 1][0] * CELL, P[k + 1][1] * CELL, hw, Math.max(-0.5, Math.max(R.bed[k], R.bed[k + 1]) - 0.8)); }
+      for (let k = 0; k < n - 1; k++) { const x = P[k][0] * CELL, z = P[k][1] * CELL, key = Math.floor(x / 250) * 100000 + Math.floor(z / 250); let L = RVH.get(key); if (!L) RVH.set(key, L = []); L.push(x, z, P[k + 1][0] * CELL, P[k + 1][1] * CELL, hw, Math.max(-0.5, R.bed[k] - 0.8), Math.max(-0.5, R.bed[k + 1] - 0.8)); }
     }
   }
-  // the river's water surface at a point (null when no river is there): local roads bridge over it
+  // the river's water surface at a point (null when no river is there): local roads bridge over it. The level runs along each piece of river
+  // (it used to take the higher end, which on a steep mountain stream put a road beside it tens of metres up in the air)
   G.riverY = (x, z) => { let best = null; const ci = Math.floor(x / 250), cj = Math.floor(z / 250);
     for (let di = -2; di <= 2; di++) for (let dj = -2; dj <= 2; dj++) { const L = RVH.get((ci + di) * 100000 + cj + dj); if (!L) continue;
-      for (let q = 0; q < L.length; q += 6) { const ax = L[q], az = L[q + 1], dx = L[q + 2] - ax, dz = L[q + 3] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < L[q + 4] + 6 && (best === null || L[q + 5] > best)) best = L[q + 5]; } }
+      for (let q = 0; q < L.length; q += 7) { const ax = L[q], az = L[q + 1], dx = L[q + 2] - ax, dz = L[q + 3] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < L[q + 4] + 6 && (best === null || lerp(L[q + 5], L[q + 6], t) > best)) best = lerp(L[q + 5], L[q + 6], t); } }
     return best; };
   // ---- routes
   for (const R of DRV.R3.values()) buildRoute(R);
@@ -4781,22 +4782,34 @@ function buildLocalRoads() {
       if (fixA) arr[0] = A.y; for (let i = 1; i < n; i++) { const d = g * (S[i] - S[i - 1]); arr[i] = clamp(arr[i], arr[i - 1] - d, arr[i - 1] + d); }
       if (fixB) arr[n - 1] = B.y; for (let i = n - 2; i >= 0; i--) { const d = g * (S[i + 1] - S[i]); arr[i] = clamp(arr[i], arr[i + 1] - d, arr[i + 1] + d); }
     };
-    lim(y, 0.095, true, true); // mountain roads in Korea climb up to about 10 %
+    const lim2 = (arr, g) => { // the same limit run from the other end first
+      arr[n - 1] = B.y; for (let i = n - 2; i >= 0; i--) { const d = g * (S[i + 1] - S[i]); arr[i] = clamp(arr[i], arr[i + 1] - d, arr[i + 1] + d); }
+      arr[0] = A.y; for (let i = 1; i < n; i++) { const d = g * (S[i] - S[i - 1]); arr[i] = clamp(arr[i], arr[i - 1] - d, arr[i - 1] + d); }
+    };
+    { const yb = y.slice(); lim2(yb, 0.16); lim(y, 0.16, true, true); y = y.map((v, i) => (v + yb[i]) / 2); } // where the hill is steeper than the road may be, one order floats the road over the slope and the other digs it in: take the middle (half cut, half fill)
+    // steep local mountain roads in Korea reach about 15-17 %; any gentler and they float tens of metres over a falling valley
     // cross the expressways on an overpass (pass under only where the expressway is already high on a bridge)
     const need = new Float64Array(n).fill(-1e9), cross = [], under = [], y0 = y.slice();
-    const topOf = q => q.R.Y[q.k] + Math.max(8.6, (q.R.RH ? q.R.RH[q.k] : 0) + 3);
+    const topOf = q => q.R.Y[q.k] + Math.max(q.R.nat ? 6.6 : 8.6, (q.R.RH ? q.R.RH[q.k] : 0) + 3); // over a 국도 a lower overpass will do (no trucks stacked as high, shorter climb)
     const overPts = [], fullTop = new Float64Array(n);
     const rivNeed = raw.map(p => { const rv = G.riverY(p[0], p[2]); return rv === null ? -1e9 : rv + 5.5; }); // over a river on a bridge, never through the water
     const ownEnd = (q, i) => { const R0 = A.kind === 'term' ? A.R : null; if (!R0 || q.R !== R0 || S[i] > 180) return false; const ke = A.d > 0 ? R0.k1 : R0.k0; return Math.abs(q.k - ke) <= 16; }; // a road carrying on from where an expressway ends starts on that expressway's own end, which is no crossing
-    for (let i = 0; i < n; i++) { const q = G.expNear(raw[i][0], raw[i][2]); if (!q || q.R.ST[q.k] === 1 || ownEnd(q, i)) continue; if (q.R.Y[q.k] - gs[i] > 9 && q.R.Y[q.k] - y[i] > 8) { under.push({ i, q }); continue; } overPts.push(i); fullTop[i] = topOf(q); if (!cross.length || S[i] - S[cross[cross.length - 1].i] > 40) cross.push({ i, top: topOf(q), half: q.R.hw + 16 + q.R.SEP[q.k] }); }
+    for (let i = 0; i < n; i++) { const q = G.expNear(raw[i][0], raw[i][2]); if (!q || q.R.ST[q.k] === 1 || ownEnd(q, i)) continue; if (q.R.ST[q.k] === 2 && q.R.Y[q.k] - gs[i] > 7.5 && (q.R.Y[q.k] - y[i] > 6.5 || q.R.Y[q.k] - gs[i] > 12)) { under.push({ i, q }); continue; } /* the road above is high on a bridge: pass under it, never climb over it (never under a bank: there is no opening through the fill) */ overPts.push(i); fullTop[i] = topOf(q); if (!cross.length || S[i] - S[cross[cross.length - 1].i] > 40) cross.push({ i, top: topOf(q), half: q.R.hw + 16 + q.R.SEP[q.k] }); }
     const raise = () => {
       need.fill(-1e9); y = y0.slice();
-      for (const c of cross) for (let j = 0; j < n; j++) { const v = c.top - Math.max(0, Math.abs(S[j] - S[c.i]) - c.half) * 0.065; if (v > need[j]) need[j] = v; }
-      // every point that is actually over the expressway (an oblique crossing is long) holds the full height, easing off at 6.5 %
-      for (const i of overPts) if (fullTop[i] > need[i]) need[i] = fullTop[i];
-      for (let j = 0; j < n; j++) if (rivNeed[j] > need[j]) need[j] = rivNeed[j];
-      for (let j = 1; j < n; j++) need[j] = Math.max(need[j], need[j - 1] - 0.065 * (S[j] - S[j - 1]));
-      for (let j = n - 2; j >= 0; j--) need[j] = Math.max(need[j], need[j + 1] - 0.065 * (S[j + 1] - S[j]));
+      // the height a crossing needs is kept as an extra above the road's own ground-following line and eased off at 6.5 %:
+      // on flat ground that is the usual gentle overpass ramp, and on a falling slope the road still falls with the hill
+      // (easing an absolute height left mountain roads tens of metres above the valley)
+      const ex = new Float64Array(n).fill(-1e9);
+      for (const c of cross) { const e0 = c.top - y0[c.i]; for (let j = 0; j < n; j++) { const v = e0 - Math.max(0, Math.abs(S[j] - S[c.i]) - c.half) * 0.065; if (v > ex[j]) ex[j] = v; } }
+      for (const i of overPts) if (fullTop[i] - y0[i] > ex[i]) ex[i] = fullTop[i] - y0[i]; // every point that is actually over the expressway (an oblique crossing is long) holds the full height
+      for (let j = 0; j < n; j++) if (rivNeed[j] - y0[j] > ex[j]) ex[j] = rivNeed[j] - y0[j];
+      for (let j = 1; j < n; j++) ex[j] = Math.max(ex[j], ex[j - 1] - 0.065 * (S[j] - S[j - 1]));
+      for (let j = n - 2; j >= 0; j--) ex[j] = Math.max(ex[j], ex[j + 1] - 0.065 * (S[j + 1] - S[j]));
+      for (let j = 0; j < n; j++) need[j] = ex[j] > -1e8 ? y0[j] + ex[j] : -1e9;
+      if (under.length) { // under a high road: stay low enough to pass beneath it (7 m below its deck), easing back at 9.5 %
+        const cap = new Float64Array(n).fill(1e9); for (const u of under) { if (u.over) continue; const top = u.q.R.Y[u.q.k] - 7; for (let j = 0; j < n; j++) { const v = top + Math.max(0, Math.abs(S[j] - S[u.i]) - (u.q.R.hw + 6)) * 0.095; if (v < cap[j]) cap[j] = v; } }
+        for (let i = 0; i < n; i++) if (cap[i] < y[i] && cap[i] > need[i]) y[i] = Math.max(cap[i], gs[i] - 12); }
       for (let i = 0; i < n; i++) if (need[i] > y[i]) y[i] = need[i];
       for (let pass = 0; pass < 3; pass++) y = y.map((v, i) => i === 0 || i === n - 1 ? v : Math.max(need[i], (y[Math.max(0, i - 2)] + y[i - 1] + v + y[i + 1] + y[Math.min(n - 1, i + 2)]) / 5));
     };
