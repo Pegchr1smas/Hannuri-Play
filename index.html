@@ -74,6 +74,7 @@ body.pro .tool.pro{display:flex}
 .li .n{flex:1}
 .li .x{border:0;background:none;color:#ff8a80;font-size:16px;padding:0 4px}
 .li small{color:var(--dim)}
+.det .li input.nmi{width:96px;padding:3px 6px;font-size:13px;font-weight:700}
 .btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 .btns.col{flex-direction:column;align-items:stretch;max-height:52vh;overflow:auto}
 .btn{border:0;border-radius:10px;padding:9px 14px;font-weight:700;background:var(--panel)}
@@ -2229,13 +2230,14 @@ function routeDetail(r) {
     h += '<h4>구간 (자동)</h4>'; for (const R of natRuns(r)) h += li(NZ_NAME[R.z] + ' 구간', R.km.toFixed(1) + 'km · 제한 ' + NZ_LIM[R.z] + 'km/h', `<small>${R.z === 1 ? '입체 나들목만' : R.z === 2 ? '왕복 2차로 산길' : R.z === 3 ? '왕복 2차로 꼬부랑 산길' : '신호 교차로'}</small>`, R.a);
     if ((r.xList || []).length) { h += '<h4>평면 교차로</h4>'; for (const x of r.xList) h += li(esc(x.name), x.four ? '사거리 · 신호' : '삼거리 · 신호', '', x.i); }
   }
+  { const X = borderCross(r); if (X.length) { h += '<h4>시·도 경계표지</h4>'; for (const x of X) h += li(esc(PROV_EN[x.name][0]) + ' 들어감', '', x.metro ? '<small>시 이름만</small>' : pro ? `<input type="text" class="nmi" data-bdn="${esc(x.name)}" maxlength="12" placeholder="${esc(x.auto)}" value="${esc((r.borderNames || {})[x.name] || '')}" title="표지판 아래 줄 (비우면 자동)">` : `<small>${esc(x.auto)}</small>`, x.i); } }
   h += r.cls === 'nat' ? '<h4>나들목 (입체)</h4>' : '<h4>IC</h4>';
   for (const t of r.terms) h += li(esc(t.name), '종점', '', t.i);
-  for (const [k, c] of r.icList.entries()) h += li(esc(c.name), '', pro ? `<select data-ict="${k}">${IC_TYPES.map(t => `<option ${t === c.type ? 'selected' : ''}>${t}</option>`).join('')}</select><button class="x" data-icx="${k}" title="지우기">✕</button>` : `<small>${c.type}</small>`, c.i);
+  for (const [k, c] of r.icList.entries()) h += li(pro ? nameBox('icn', k, c.name) : esc(c.name), '', pro ? `<select data-ict="${k}">${IC_TYPES.map(t => `<option ${t === c.type ? 'selected' : ''}>${t}</option>`).join('')}</select><button class="x" data-icx="${k}" title="지우기">✕</button>` : `<small>${c.type}</small>`, c.i);
   if (r.jcList.length) { h += r.cls === 'nat' ? '<h4>다른 도로와 만나는 곳</h4>' : '<h4>JC (분기점)</h4>'; for (const j of r.jcList) h += li(esc(j.jc.name), esc(j.other.num + '번 ' + j.other.name), pro ? `<select data-jct="${esc(j.jc.key)}">${JC_TYPES.map(t => `<option ${t === j.jc.type ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<small>${j.jc.type}</small>`, j.i); }
   if (r.cls !== 'nat' || r.restList.length) { h += '<h4>휴게소</h4>';
   if (!r.restList.length) h += `<div class="li"><small>${pro ? '왼쪽 휴게소 도구로 놓아 보세요' : '없음'}</small></div>`;
-  for (const [k, c] of r.restList.entries()) h += li(esc(c.name), '', pro ? `<button class="x" data-rsx="${k}" title="지우기">✕</button>` : '', c.i); }
+  for (const [k, c] of r.restList.entries()) h += li(pro ? nameBox('rsn', k, c.name) : esc(c.name), '', pro ? `<button class="x" data-rsx="${k}" title="지우기">✕</button>` : '', c.i); }
   h += '</div>';
   h += `<div class="btns"><button class="btn yel" data-drive="${r.id}">▶ 이 노선 달리기</button>${r.styleRuns || r.ring ? '' : `<button class="btn" data-realign="${r.id}" title="좌우로 자잘하게 흔들리는 곳을 펴서 다시 설계해요">선형 다시 다듬기</button>`}<button class="btn warn" data-del="${r.id}">노선 철거</button></div></div>`;
   return h;
@@ -2249,6 +2251,15 @@ function restyleRoute(r, st) {
   if (r.bridgeTypes) { const bt = {}; for (const k of Object.keys(r.bridgeTypes)) bt[near(+k)] = r.bridgeTypes[k]; r.bridgeTypes = bt; }
   r.pts = pts; r.style = st; delete r.styleRuns; delete r._grid; r.vc = null;
 }
+// a name box in the route panel: the player types the place part, the suffix (IC, 나들목, 휴게소) stays
+const NAME_SUF = /\s*(IC|나들목|휴게소)$/;
+function nameBox(kind, k, name) { const base = name.replace(NAME_SUF, ''), suf = (NAME_SUF.exec(name) || ['', ''])[1]; return `<input type="text" class="nmi" data-${kind}="${k}" maxlength="10" value="${esc(base)}" title="이름 바꾸기"> <small>${esc(suf)}</small>`; }
+// where a route crosses a 시·도 border (south only), going start to end, with the 시·군 the sign names by itself
+function borderCross(r) { const out = []; if (!r.pts || !r.pts.length) return out; let prev = provAt(r.pts[0][0], r.pts[0][1]);
+  for (let i = 1; i < r.pts.length; i++) { const c = provAt(r.pts[i][0], r.pts[i][1]); if (!c || c === prev) continue; let ok = true; for (let q = i; q < Math.min(r.pts.length, i + 10); q++) if (provAt(r.pts[q][0], r.pts[q][1]) !== c) ok = false; if (!ok) continue;
+    for (const [nm, to] of [[c, 1], [prev, -1]]) if (PROV_EN[nm] && PROV_EN[prev] && PROV_EN[c] && !out.some(o => o.name === nm)) { const m = isMetro(PROVS.indexOf(nm)), sg = m ? null : borderSign({ name: nm, metro: false, at: r.pts[i] }, 0, null); out.push({ name: nm, metro: m, auto: sg && sg.sub ? sg.sub.ko : '', i }); }
+    prev = c; }
+  return out; }
 function ensurePro(r) { if (r.mode !== 'pro') { r.mode = 'pro'; r.ics = r.icList.map(c => ({ ...c })); r.rests = r.restList.map(c => ({ ...c })); } }
 function tryChange(fn, ok) { const snap = save(true); fn(); rebuildAll(); if (totalCost() > BUDGET) { load(snap); rebuildAll(); toast('예산이 모자라서 바꿀 수 없어요'); renderPanel(); UI.dirty = true; return; } recompute(); if (ok) ok(); }
 $('panel').addEventListener('click', e => {
@@ -2275,6 +2286,10 @@ $('panel').addEventListener('change', e => {
   else if (t.dataset.f === 'style' && STYLES[t.value]) { const st = t.value, before = r.cost; tryChange(() => restyleRoute(r, st), () => toast(`${r.num}번 ${r.name}: ${STYLES[st].name} 설계로 바꿨어요 (공사비 ${r.cost >= before ? '+' : '−'}${fmtMoney(Math.abs(r.cost - before))})`)); }
   else if (t.dataset.bt !== undefined) tryChange(() => { ensurePro(r); const b = r.bridges[+t.dataset.bt]; r.bridgeTypes = r.bridgeTypes || {}; for (const k of Object.keys(r.bridgeTypes)) if (+k >= b.a - 2 && +k <= b.b + 2) delete r.bridgeTypes[k]; r.bridgeTypes[b.a] = t.value; });
   else if (t.dataset.ict !== undefined) tryChange(() => { ensurePro(r); r.ics[+t.dataset.ict].type = t.value; });
+  else if (t.dataset.icn !== undefined || t.dataset.rsn !== undefined) { const v = t.value.trim().replace(NAME_SUF, ''); if (!v) { renderPanel(); return; }
+    const isIc = t.dataset.icn !== undefined, k = +(isIc ? t.dataset.icn : t.dataset.rsn); ensurePro(r); const L = isIc ? r.ics : r.rests, c = L && L[k]; if (!c) return;
+    const suf = (NAME_SUF.exec(c.name) || ['', isIc ? ' IC' : '휴게소'])[0]; c.name = v + suf; save(); recompute(); renderPanel(); UI.dirty = true; toast(`이름을 ${c.name}(으)로 바꿨어요`); }
+  else if (t.dataset.bdn !== undefined) { const v = t.value.trim(); r.borderNames = r.borderNames || {}; if (v) r.borderNames[t.dataset.bdn] = /(시|군|구)$/.test(v) ? v : v + (GUN.has(v) ? '군' : '시'); else delete r.borderNames[t.dataset.bdn]; save(); renderPanel(); UI.dirty = true; }
   else if (t.dataset.jct !== undefined) tryChange(() => { NET.jcTypes[t.dataset.jct] = t.value; });
 });
 
@@ -2452,9 +2467,11 @@ function showHelp() {
 }
 
 // ---------- patch notes ----------
-const GAME_VER = 100;
+const GAME_VER = 101;
 const NOTES = [
-  ['12월 23일', 'v100', [
+  ['12월 23일', 'v100~v101', [
+    '도로가 시·도 경계를 넘는 곳마다 경계표지가 서요. 위에는 들어가는 시·도 이름과 영문, 아래에는 시·군 이름이 나와요',
+    '상세 모드 노선 패널에서 IC·나들목·휴게소 이름을 직접 바꿀 수 있어요. 경계표지 아래 줄 시·군 이름도 바꿀 수 있어요',
     '상세 모드에서 IC를 터널 근처에 놓으면, 진출입로가 터널 밖에 들어가는 가장 가까운 자리로 옮겨요. IC 도구를 고르면 IC를 놓을 수 없는 터널 근처 구간이 빨갛게 보여요',
     '휴게소와 본선 사이 녹지대의 작은 건물처럼 보이던 상자를 나무 줄로 바꿨어요']],
   ['12월 22일', 'v87~v99', [
@@ -2546,7 +2563,7 @@ function tutTick() {
 // ---------- save ----------
 const SKEY = 'hannuri-expressway-v3'; // v3: real-Korea map; designs drawn on the old map stay saved under v2
 function save(ret) {
-  const data = { map: 2, mode: UI.mode, nextId, jcTypes: NET.jcTypes, routes: NET.routes.map(r => ({ id: r.id, name: r.name, num: r.num, lanes: r.lanes, lanesFixed: r.lanesFixed || 0, style: r.style || 'hybrid', styleRuns: r.styleRuns, draw: r.draw, mode: r.mode, pts: r.pts, snap: r.snap, ring: r.ring, ics: r.ics, rests: r.rests, bridgeTypes: r.bridgeTypes, cls: r.cls, natZone: r.natZone, dspeed: r.dspeed })), expert: !!UI.expert };
+  const data = { map: 2, mode: UI.mode, nextId, jcTypes: NET.jcTypes, routes: NET.routes.map(r => ({ id: r.id, name: r.name, num: r.num, lanes: r.lanes, lanesFixed: r.lanesFixed || 0, style: r.style || 'hybrid', styleRuns: r.styleRuns, draw: r.draw, mode: r.mode, pts: r.pts, snap: r.snap, ring: r.ring, ics: r.ics, rests: r.rests, bridgeTypes: r.bridgeTypes, cls: r.cls, natZone: r.natZone, dspeed: r.dspeed, borderNames: r.borderNames })), expert: !!UI.expert };
   if (ret) return JSON.parse(JSON.stringify(data));
   try { localStorage.setItem(SKEY, JSON.stringify(data)); } catch (e) { }
   return data;
@@ -2966,6 +2983,20 @@ function line(key, a, b) { (G.L[key] = G.L[key] || []).push(a[0], a[1], a[2], b[
 // ---------- signs (lazy textures) ----------
 const SIGNF = "'Noto Sans KR',sans-serif";
 function addSign(o) { G.signs.push(o); }
+// 경계표지 names: provinces by their full official names (특별자치도 since 2023-24), 시·군 by the town you meet first
+const PROV_EN = { '경기도': ['경기도', 'Gyeonggi-do'], '강원도': ['강원특별자치도', 'Gangwon State'], '충청북도': ['충청북도', 'Chungcheongbuk-do'], '충청남도': ['충청남도', 'Chungcheongnam-do'],
+  '전라북도': ['전북특별자치도', 'Jeonbuk State'], '전라남도': ['전라남도', 'Jeollanam-do'], '경상북도': ['경상북도', 'Gyeongsangbuk-do'], '경상남도': ['경상남도', 'Gyeongsangnam-do'], '제주도': ['제주특별자치도', 'Jeju-do'],
+  '서울': ['서울특별시', 'Seoul'], '인천': ['인천광역시', 'Incheon'], '대전': ['대전광역시', 'Daejeon'], '세종': ['세종특별자치시', 'Sejong'], '광주': ['광주광역시', 'Gwangju'], '대구': ['대구광역시', 'Daegu'], '울산': ['울산광역시', 'Ulsan'], '부산': ['부산광역시', 'Busan'] };
+const GUN = new Set('연천 가평 양평 홍천 횡성 영월 평창 정선 철원 화천 양구 인제 고성 양양 증평 진천 괴산 음성 보은 옥천 영동 단양 홍성 예산 태안 부여 청양 서천 금산 진안 무주 장수 임실 순창 고창 부안 완주 담양 곡성 구례 보성 화순 장흥 강진 영암 무안 함평 영광 장성 완도 진도 고흥 해남 칠곡 성주 고령 청도 군위 의성 청송 영양 영덕 봉화 예천 울진 함안 창녕 의령 합천 산청 함양 하동 남해 거창'.split(' '));
+function borderSign(into, s0, lab) {
+  const [ko, en] = PROV_EN[into.name]; if (into.metro) return { ko, en };
+  // the 시·군 below: the player's own name for it if they gave one, else the nearest town of that province to the border
+  let sub = null;
+  if (lab && lab[into.name]) sub = { ko: lab[into.name], en: romanize(lab[into.name].replace(/(시|군|구|읍|면|동)$/, '')) };
+  else { const pk = PROVS.indexOf(into.name), q = into.at; let b = null, bd = 1e9; if (q) for (const p of MAP.places) { if (p.prov !== pk) continue; const dd = Math.hypot(p.x - q[0], p.y - q[1]); if (dd < bd) { bd = dd; b = p; } }
+    if (b) sub = { ko: b.name + (GUN.has(b.name) ? '군' : '시'), en: romanize(b.name) }; }
+  return sub ? { ko, en, sub } : { ko, en };
+}
 // a sign with its posts and arms, kept as one group so it can be taken out whole if another road's deck runs through it
 function grpOpen() { const I = {}; for (const k in G.I) I[k] = G.I[k].length; return { I, S: G.signs.length }; }
 function grpClose(g, pts, y0, y1, extra) { const I = {}; for (const k in G.I) I[k] = [g.I[k] || 0, G.I[k].length]; G.sgrp.push({ I, S: [g.S, G.signs.length], pts, y0, y1, ...extra }); }
@@ -3123,6 +3154,18 @@ const SIGN_DRAW = {
     });
   },
   start(x, w, h, o) { signBase(x, w, h); (o.nat ? drawNRShield : drawShield)(x, h * 0.34, h * 0.5, o.num, h * (o.nat ? 0.42 : 0.56)); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.textAlign = 'left'; fitText(x, o.rname, w - h * 0.75, h * 0.24); x.fillText(o.rname, h * 0.7, h * 0.36); fitText(x, o.dest + ' 방향', w - h * 0.75, h * 0.18, 700); x.fillText(o.dest + ' 방향', h * 0.7, h * 0.68); },
+  border(x, w, h, o) { // 경계표지 (420 / 401-3): the province on top with its English name, the 시·군 you enter below, each in its own white-rimmed panel
+    x.fillStyle = '#0a6b45'; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; const lw = Math.max(4, w * 0.012); x.lineWidth = lw;
+    const m = lw * 1.4, split = o.sub ? h * 0.57 : h, panel = (y0, y1) => { x.beginPath(); x.roundRect ? x.roundRect(m, y0 + m, w - 2 * m, y1 - y0 - 2 * m, h * 0.06) : x.rect(m, y0 + m, w - 2 * m, y1 - y0 - 2 * m); x.stroke(); };
+    panel(0, split); if (o.sub) panel(split - m * 0.6, h);
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    const sp = t => t.split('').join(String.fromCharCode(8202)); // a little air between the big letters, as on the real signs
+    fitText(x, sp(o.ko), w * 0.8, split * 0.42); x.fillText(sp(o.ko), w / 2, split * 0.38);
+    fitText(x, o.en, w * 0.84, split * 0.2, 700); x.fillText(o.en, w / 2, split * 0.74);
+    if (o.sub) { const y0 = split, hh = h - split, ko = o.sub.ko, en = o.sub.en; x.textAlign = 'left';
+      fitText(x, ko, w * 0.46, hh * 0.5); const kw = x.measureText(ko).width; x.font = `700 ${hh * 0.24}px ${SIGNF}`; const ew = Math.min(x.measureText(en).width, w * 0.36), x0 = (w - kw - w * 0.03 - ew) / 2;
+      fitText(x, ko, w * 0.46, hh * 0.5); x.fillText(ko, x0, y0 + hh * 0.5); fitText(x, en, w * 0.36, hh * 0.24, 700); x.fillText(en, x0 + kw + w * 0.03, y0 + hh * 0.42); }
+  },
   laneEnd(x, w, h, o) { // 주의표지 우측차로 없어짐 (red-rimmed yellow triangle) with a "500m 앞" plate below; corners stay see-through
     x.clearRect(0, 0, w, h); const tw = w * 0.98, th = tw * 0.87, cx = w / 2, top = h * 0.01;
     const tri = (m, col) => { const r = m * 1.15; x.beginPath(); x.moveTo(cx, top + r * 1.15); x.lineTo(cx + tw / 2 - r, top + th - m); x.lineTo(cx - tw / 2 + r, top + th - m); x.closePath(); x.fillStyle = col; x.lineJoin = 'round'; x.lineWidth = w * 0.05; x.strokeStyle = col; x.stroke(); x.fill(); };
@@ -4693,11 +4736,20 @@ function buildFacilities(R) {
       }
     }
   }
+  // where the road crosses a 시·도 border (south only): a 경계표지 for each way, naming the province you enter and its 시·군
+  const borderX = [];
+  { const pv = s => { const q = posAt(R, s, 0, {}); return provAt(q.x / CELL, q.z / CELL); }, STEP = 100; let prev = pv(20), run = null;
+    for (let t = 20 + STEP; t < R.len - 20; t += STEP) { const c = pv(t); if (!c || c === prev) { run = null; continue; }
+      // only a real crossing: the new side holds for 600 m, and both sides are in the south
+      let ok = true; for (let u = t; u <= Math.min(R.len - 20, t + 600); u += STEP) if (pv(u) !== c) ok = false;
+      if (ok && PROV_EN[prev] && PROV_EN[c] && t > 300 && t < R.len - 300) { const q = posAt(R, t, 0, {}), at = [q.x / CELL, q.z / CELL]; borderX.push({ s: t - STEP / 2, a: { name: prev, metro: isMetro(PROVS.indexOf(prev)), at }, b: { name: c, metro: isMetro(PROVS.indexOf(c)), at }, lab: r.borderNames || null }); }
+      if (ok || !c) prev = c; } }
   for (const d of [1, -1]) {
     const travel = d === 1 ? ev : ev.slice().reverse();
     const startS = d === 1 ? 60 : R.len - 60, endName = d === 1 ? r.endName : r.startName;
     post(d, startS + d * 60, { kind: 'start', o: { num: r.num, rname: r.name, dest: endName } }, 7, 2.8);
     post(d, startS + d * 220, { kind: 'speed', o: { v: limAt(R, startS + d * 220) } }, 2.4, 2.4);
+    for (const X of borderX) { const into = d === 1 ? X.b : X.a; let bs = X.s - d * 20; for (const T of R.tolls || []) if (T.sc !== null && Math.abs(bs - T.sc) < TZ_L + 40) bs = T.sc + d * (TZ_L + 80); /* past a toll plaza, not in it */ post(d, bs, { kind: 'border', o: borderSign(into, X.s, X.lab) }, 3.65, into.metro ? 1.5 : 2.4); }
     let prevS = startS;
     for (const e of travel) {
       const gap = Math.abs(e.s - prevS);
