@@ -48,6 +48,8 @@ body.pro .tool.pro{display:flex}
 #styleBar button{background:var(--panel2);border:2px solid transparent;border-radius:9px;color:var(--dim);padding:5px 10px;font-size:13px;font-weight:700;text-align:left;line-height:1.25;cursor:pointer}
 #styleBar button small{display:block;font-weight:400;font-size:11px}
 #styleBar button.on{border-color:var(--yel);color:#fff;background:#25443a}
+#styleBar button.sum{color:#fff;background:#25443a;border-color:var(--line)}#styleBar button.fold{color:var(--dim);align-self:center;font-weight:400}
+#hint[hidden]{display:none}#hint .hx{display:none}
 .stylesw{display:flex;gap:6px;margin:4px 0 8px}.stylesw button{flex:1;background:var(--panel2);border:2px solid transparent;border-radius:9px;color:var(--dim);padding:6px;font-weight:700;font-size:13px;cursor:pointer}.stylesw button small{display:block;font-weight:400;font-size:11px}.stylesw button.on{border-color:var(--yel);color:#fff}
 #legend{position:absolute;left:10px;bottom:10px;background:rgba(10,30,22,.85);border-radius:10px;padding:8px 10px;font-size:12px;display:grid;grid-template-columns:auto auto;gap:3px 10px;pointer-events:none}
 #legend i{display:inline-block;width:22px;height:5px;border-radius:3px;vertical-align:middle;margin-right:4px}
@@ -181,7 +183,8 @@ body.pro .tool.pro{display:flex}
   #pToggle{display:block;position:fixed;right:8px;bottom:calc(40vh + 8px);z-index:6;border:2px solid rgba(255,255,255,.7);background:rgba(10,30,22,.92);border-radius:10px;padding:4px 10px;font-size:12px;font-weight:700}
   body.pfold #pToggle{bottom:10px}
   #legend{display:none}#zoom{right:8px;bottom:calc(40vh + 46px)}body.pfold #zoom{bottom:48px}#zoom button{width:38px;height:38px}
-  #styleBar{flex-wrap:wrap;justify-content:center;max-width:96%;top:52px}#styleBar button{padding:4px 7px;font-size:12px}#hint{font-size:12.5px;top:8px;padding:6px 10px}
+  #styleBar{flex-wrap:wrap;justify-content:center;max-width:96%;top:8px}#styleBar button{padding:4px 7px;font-size:12px}#styleBar.mini{padding:3px}
+  #hint{font-size:12px;top:auto;bottom:calc(40vh + 10px);padding:5px 26px 5px 10px;pointer-events:auto;max-width:calc(100% - 120px);left:8px;transform:none;text-align:left}body.pfold #hint{bottom:10px}#hint .hx{display:block;position:absolute;right:7px;top:50%;transform:translateY(-50%);opacity:.7}
 }
 /* phones on their side: the list stays at the side, everything a little smaller */
 @media(max-height:520px) and (orientation:landscape){
@@ -189,7 +192,7 @@ body.pro .tool.pro{display:flex}
   .stats{gap:10px}.stat b{font-size:14px}.stat small{font-size:10.5px}.bar{width:70px;height:6px}.stat:nth-child(3),.stat:nth-child(4){display:none}.hbtn{padding:2px 8px;font-size:13px}
   main{grid-template-columns:50px 1fr 250px}#panel{position:static;max-height:none;padding:8px;font-size:13px}
   #tools{padding:5px 4px;gap:4px;overflow-y:auto}.tool{width:42px;height:42px;font-size:10px;flex:none}.tool svg{width:18px;height:18px}
-  #legend{display:none}#hint{font-size:12.5px;top:6px;padding:5px 10px}#styleBar{top:44px}#styleBar button{padding:3px 7px;font-size:12px}
+  #legend{display:none}#hint{font-size:12px;top:auto;bottom:8px;left:8px;transform:none;padding:5px 26px 5px 10px;pointer-events:auto;max-width:60%;text-align:left}#hint .hx{display:block;position:absolute;right:7px;top:50%;transform:translateY(-50%);opacity:.7}#styleBar{top:6px}#styleBar button{padding:3px 7px;font-size:12px}#styleBar.mini{padding:3px}
 }
 /* touch: on-screen driving controls replace the keyboard help */
 #tc{display:none}
@@ -1180,7 +1183,7 @@ function deriveRoute(r, earlier) {
   const terr = new Float32Array(n), wat = new Uint8Array(n);
   for (let i = 0; i < n; i++) { terr[i] = sampleH(P[i][0], P[i][1]); wat[i] = waterAt(P[i][0], P[i][1]); }
   // crossings with earlier routes
-  const cross = [];
+  const cross = [], pass = [];
   for (const o of earlier) {
     const Q = o.pts;
     // bbox prefilter via grid
@@ -1206,7 +1209,9 @@ function deriveRoute(r, earlier) {
             if (s.type === 'place' && o.snap && o.snap.some(q => q && q.type === 'place' && q.id === s.id)) nearEnd = true;
           }
           if (o.snap) for (const e of [0, 1]) { const s = o.snap[e]; if (!s) continue; const ei = e ? Q.length - 1 : 0; if (Math.abs(ib - ei) > 14) continue; if (s.type === 'place' && r.snap.some(q => q && q.type === 'place' && q.id === s.id)) nearEnd = true; }
-          if (nearEnd) continue;
+          // two roads leaving the same town can still cross a little way out (a winding road weaves): no junction there,
+          // but one passes over the other on a bridge instead of the two being buried in one heap of earth
+          if (nearEnd) { if (ia > 2 && ia < n - 3 && ib > 2 && ib < Q.length - 3 && !pass.some(c => c.o === o && Math.abs(c.ia - ia) < 16)) pass.push({ o, ia, ib, pass: true }); continue; }
           cross.push({ o, ia, ib, x: P[i][0] + (P[i + 1][0] - P[i][0]) * hit[0], y: P[i][1] + (P[i + 1][1] - P[i][1]) * hit[0] });
         }
       }
@@ -1296,8 +1301,8 @@ function deriveRoute(r, earlier) {
     for (let i = n - 1; i >= 0; i--) { h[i] = lo + k * q; if (i) k += back[i * L + k]; }
   };
   solve();
-  if (cross.length) {
-    for (const c of cross) {
+  if (cross.length || pass.length) {
+    for (const c of cross.concat(pass)) {
       const ib = Math.round(c.ib), hb = c.o.h[clamp(ib, 0, c.o.h.length - 1)];
       const ia = Math.round(c.ia);
       if (h[ia] < hb - 11) { c.under = true; for (let k = -1; k <= 1; k++) if (ia + k >= 0 && ia + k < n) fixedMax.push([ia + k, hb - 11.5]); continue; } // stays well below
@@ -1344,9 +1349,9 @@ function deriveRoute(r, earlier) {
       const dir = q === 'T' ? -1 : 1; let i = q === 'T' ? b : a; while (i >= a && i <= b && terr[i] - h[i] > 9) { st[i] = 'T'; i += dir; }
       let cut = 0; for (let j = a; j <= b; j++) if (st[j] === 'G') cut = Math.max(cut, terr[j] - h[j]); if (cut < 8) for (let j = a; j <= b; j++) if (st[j] === 'G') st[j] = 'B'; }
   }
-  for (const c of cross) if (c.over) { const ia = Math.round(c.ia); for (let i = ia - 2; i <= ia + 2; i++) if (i >= 0 && i < n && st[i] !== 'T') st[i] = 'B'; }
+  for (const c of cross.concat(pass)) if (c.over) { const ia = Math.round(c.ia); for (let i = ia - 2; i <= ia + 2; i++) if (i >= 0 && i < n && st[i] !== 'T') st[i] = 'B'; }
   r.terr = terr; r.wat = wat; r.h = h; r.st = st; r.n = n;
-  r.cross = cross; r.tees = tees;
+  r.cross = cross; r.tees = tees; r.pass = pass;
   r.lenKm = (n - 1) * DS * KM;
   r._grid = null;
   nameStructs(r);
@@ -1462,7 +1467,7 @@ function rebuildAll() {
       const jn = (r.cls === 'nat') !== (t.o.cls === 'nat') ? ' IC' : r.cls === 'nat' ? ' 교차로' : ' JC';
       NET.jcs.push({ key, a: r, ia: t.ia, b: t.o, ib: t.ib, x, y, kind: 'tee', end: t.end, shared: !!t.shared, name: p.name + jn, nat: r.cls === 'nat' || t.o.cls === 'nat', type: NET.jcTypes[key] || '트럼펫형' });
     }
-    for (const c of r.cross) if (c.under) { const o = c.o, ib = Math.round(c.ib); let ch = false; for (let i = ib - 2; i <= ib + 2; i++) if (i >= 0 && i < o.n && o.st[i] !== 'T' && o.st[i] !== 'B') { o.st[i] = 'B'; ch = true; } if (ch) nameStructs(o); }
+    for (const c of r.cross.concat(r.pass || [])) if (c.under) { const o = c.o, ib = Math.round(c.ib); let ch = false; for (let i = ib - 2; i <= ib + 2; i++) if (i >= 0 && i < o.n && o.st[i] !== 'T' && o.st[i] !== 'B') { o.st[i] = 'B'; ch = true; } if (ch) nameStructs(o); }
     done.push(r);
   }
   // unique JC names
@@ -2006,10 +2011,16 @@ const curStyle = () => UI.style === 'wind' && UI.cls !== 'nat' ? 'hybrid' : UI.s
 function renderStyleBar() {
   const b = $('styleBar'); if (!b) return;
   b.hidden = UI.tool !== 'draw';
-  b.innerHTML = '<span style="align-self:center;font-size:12px;color:var(--dim);padding:0 4px">도로 종류</span>' + [['hw', '고속도로', '유료·IC'], ['nat', '국도', '무료·교차로']].map(([k, t, s]) => `<button data-cls="${k}" class="${(UI.cls === 'nat' ? 'nat' : 'hw') === k ? 'on' : ''}">${t}<small>${s}</small></button>`).join('') + '<span style="align-self:center;font-size:12px;color:var(--dim);padding:0 4px 0 10px">설계 방식</span>' + styleBtns(UI.cls, curStyle());
+  if (UI.sbOpen === undefined) UI.sbOpen = !narrowUI();
+  b.classList.toggle('mini', !UI.sbOpen);
+  if (!UI.sbOpen) { b.innerHTML = `<button data-sbo="1" class="sum">${UI.cls === 'nat' ? '국도' : '고속도로'} · ${STYLES[curStyle()].name}<small>눌러서 바꾸기 ▾</small></button>`; return; }
+  b.innerHTML = '<span style="align-self:center;font-size:12px;color:var(--dim);padding:0 4px">도로 종류</span>' + [['hw', '고속도로', '유료·IC'], ['nat', '국도', '무료·교차로']].map(([k, t, s]) => `<button data-cls="${k}" class="${(UI.cls === 'nat' ? 'nat' : 'hw') === k ? 'on' : ''}">${t}<small>${s}</small></button>`).join('') + '<span style="align-self:center;font-size:12px;color:var(--dim);padding:0 4px 0 10px">설계 방식</span>' + styleBtns(UI.cls, curStyle()) + '<button data-sbo="0" class="fold" title="이 막대를 작게 접어요">접기 ▴</button>';
 }
-$('styleBar').addEventListener('click', e => { const c = e.target.closest('[data-cls]'); if (c) { UI.cls = c.dataset.cls === 'nat' ? 'nat' : 'hw'; try { localStorage.setItem('hannuri_cls', UI.cls); } catch (_) { } renderStyleBar(); if (UI.stroke && UI.stroke.length > 1) schedulePreview(UI.stroke); else if (UI.proPts && UI.proPts.length > 1) schedulePreview(UI.proPts); return; }
-  const t = e.target.closest('[data-style]'); if (!t) return; UI.style = t.dataset.style; try { localStorage.setItem('hannuri_style', UI.style); } catch (_) { } renderStyleBar(); if (UI.stroke && UI.stroke.length > 1) schedulePreview(UI.stroke); else if (UI.proPts && UI.proPts.length > 1) schedulePreview(UI.proPts); });
+// small screens (phones): the road-type bar starts folded to one button, and the hint sits low and can be closed
+const narrowUI = () => { try { return matchMedia('(max-width:600px), (max-height:520px)').matches; } catch (_) { return false; } };
+$('styleBar').addEventListener('click', e => { const o = e.target.closest('[data-sbo]'); if (o) { UI.sbOpen = o.dataset.sbo === '1'; renderStyleBar(); return; } const c = e.target.closest('[data-cls]'); if (c) { UI.cls = c.dataset.cls === 'nat' ? 'nat' : 'hw'; try { localStorage.setItem('hannuri_cls', UI.cls); } catch (_) { } renderStyleBar(); if (UI.stroke && UI.stroke.length > 1) schedulePreview(UI.stroke); else if (UI.proPts && UI.proPts.length > 1) schedulePreview(UI.proPts); return; }
+  const t = e.target.closest('[data-style]'); if (!t) return; UI.style = t.dataset.style; try { localStorage.setItem('hannuri_style', UI.style); } catch (_) { } if (narrowUI()) UI.sbOpen = false; renderStyleBar(); if (UI.stroke && UI.stroke.length > 1) schedulePreview(UI.stroke); else if (UI.proPts && UI.proPts.length > 1) schedulePreview(UI.proPts); });
+$('hint').addEventListener('click', () => { UI.hintOff = UI.tool + '/' + UI.mode; $('hint').hidden = true; });
 try { const st = localStorage.getItem('hannuri_style'); if (STYLES[st]) UI.style = st; UI.cls = localStorage.getItem('hannuri_cls') === 'nat' ? 'nat' : 'hw'; } catch (_) { UI.cls = 'hw'; }
 function schedulePreview(raw) { clearTimeout(prevTimer); prevTimer = setTimeout(() => UI.ext ? makeExtPreview(raw) : makePreview(raw), 60); }
 // ---------- extend a route from one of its ends ----------
@@ -2197,6 +2208,7 @@ function updateStats() {
   else if (UI.tool === 'extend') hint.innerHTML = UI.mode === 'easy' ? '노선 끝의 <b>노란 점에서 시작해 쭉 그으면</b> 같은 노선이 길어져요.' : '노선 끝의 <b>노란 점을 누르고</b> 점을 더 찍은 뒤, 마지막 점에서 <b>두 번 눌러</b> 연장해요.';
   else if (UI.tool === 'cut') hint.innerHTML = '노선 위를 누른 채 <b>따라 끌면</b> 그 구간만 철거해요. 가운데를 끊으면 두 토막이 돼요.';
   else if (UI.tool === 'rest') hint.innerHTML = '노선 위를 눌러 <b>휴게소</b>를 놓아요. 평지 구간에만 놓을 수 있어요.';
+  { const hk = UI.tool + '/' + UI.mode; hint.innerHTML += '<span class="hx" title="닫기">✕</span>'; hint.hidden = UI.hintOff === hk; }
   $('legend').innerHTML = UI.traffic ? '<span><i style="background:#3ccf7a"></i>원활</span><span><i style="background:#c6e04a"></i>조금 많음</span><span><i style="background:#f59b29"></i>서행</span><span><i style="background:#e5372e"></i>정체</span>' : '<span><i style="background:#fff"></i>토공</span><span><i style="background:repeating-linear-gradient(90deg,#333 0 4px,#ccc 4px 8px)"></i>터널</span><span><i style="background:#fff;outline:2px solid #111"></i>교량</span><span><i style="background:#ffd23f"></i>JC</span>';
 }
 
@@ -2319,6 +2331,7 @@ function placeIC(r, i) {
   return g;
 }
 cv.addEventListener('pointerdown', e => {
+  if (UI.tool === 'draw' && UI.sbOpen && narrowUI()) { UI.sbOpen = false; renderStyleBar(); } // the open road-type bar folds away once you start drawing on a phone
   if (e.pointerType === 'touch') {
     touchPts.set(e.pointerId, evPos(e)); cv.setPointerCapture(e.pointerId);
     if (touchPts.size >= 2) { cancelGesture(); const [a, b] = [...touchPts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; return; }
@@ -2467,9 +2480,11 @@ function showHelp() {
 }
 
 // ---------- patch notes ----------
-const GAME_VER = 101;
+const GAME_VER = 102;
 const NOTES = [
-  ['12월 23일', 'v100~v101', [
+  ['12월 23일', 'v100~v102', [
+    '휴대폰에서 그리기 도구의 도로 종류·설계 방식 막대가 한 줄 버튼으로 접혀 있어요. 눌러서 펼치고 고르면 다시 접혀요. 큰 화면에서도 접기를 누를 수 있어요',
+    '휴대폰에서 안내 문구는 지도 아래쪽에 작게 나오고, 눌러서 닫을 수 있어요',
     '도로가 시·도 경계를 넘는 곳마다 경계표지가 서요. 위에는 들어가는 시·도 이름과 영문, 아래에는 시·군 이름이 나와요',
     '상세 모드 노선 패널에서 IC·나들목·휴게소 이름을 직접 바꿀 수 있어요. 경계표지 아래 줄 시·군 이름도 바꿀 수 있어요',
     '상세 모드에서 IC를 터널 근처에 놓으면, 진출입로가 터널 밖에 들어가는 가장 가까운 자리로 옮겨요. IC 도구를 고르면 IC를 놓을 수 없는 터널 근처 구간이 빨갛게 보여요',
@@ -2529,7 +2544,7 @@ const tutK = (keys, tap) => (typeof TOUCH !== 'undefined' && TOUCH) ? tap : keys
 const TUT_STEPS = [
   { t: '한누리 고속도로에 온 걸 환영해요', x: () => '고속도로가 거의 없는 나라에서 노선을 긋고, 그 길을 직접 달려 볼 거예요. 하나씩 따라 하면 금방 끝나요.' },
   { t: '지도 둘러보기', x: () => tutK('지도를 <b>끌어서 옮기고</b>, <b>휠</b>로 확대·축소해 보세요.', '<b>두 손가락</b>으로 지도를 옮기고 벌려서 확대해 보세요.'), el: () => $('map'), start: () => { TUT.mark = [UI.s, UI.ox, UI.oy]; }, done: () => TUT.mark && (Math.abs(UI.s / TUT.mark[0] - 1) > 0.15 || Math.hypot(UI.ox - TUT.mark[1], UI.oy - TUT.mark[2]) > 80), wait: '지도를 움직이면 다음으로 넘어가요' },
-  { t: '무엇을, 어떻게 지을까', x: () => '위쪽 막대에서 <b>고속도로</b>나 <b>국도</b>를 고르고, 설계 방식을 골라요. <b>최신형</b>은 교량·터널로 곧게(비쌈), <b>절약형</b>은 평지로 돌아서(쌈), <b>하이브리드</b>는 그 중간이에요.', el: () => $('styleBar') },
+  { t: '무엇을, 어떻게 지을까', x: () => '위쪽 막대에서 <b>고속도로</b>나 <b>국도</b>를 고르고, 설계 방식을 골라요. <b>최신형</b>은 교량·터널로 곧게(비쌈), <b>절약형</b>은 평지로 돌아서(쌈), <b>하이브리드</b>는 그 중간이에요.', el: () => $('styleBar'), start: () => { UI.sbOpen = true; renderStyleBar(); } },
   { t: '첫 노선 긋기', x: () => tutK('<b>간편 모드</b>에서 한 도시에서 다른 도시까지 마우스로 <b>쭉 끌어</b> 그어 보세요. 터널·교량·IC·휴게소는 저절로 들어가요.', '<b>간편 모드</b>에서 한 도시에서 다른 도시까지 <b>한 손가락으로 쭉</b> 그어 보세요. 터널·교량·IC·휴게소는 저절로 들어가요.'), el: () => $('map'), start: () => { if (UI.mode !== 'easy') { const b = document.querySelector('#modeSeg [data-m="easy"]'); if (b) b.click(); } }, done: () => !$('modal').hidden && !!$('bOk'), wait: '긋고 나면 건설 창이 떠요' },
   { t: '건설하기', x: () => '이름과 번호는 바꿔도 돼요. 공사비와 남는 예산을 보고 <b>건설하기</b>를 눌러요.', el: () => $('bOk'), top: true, start: () => { TUT.mark = NET.routes.length; }, done: () => NET.routes.length > TUT.mark, back: () => $('modal').hidden || !$('bOk') ? 3 : -1, wait: '건설하면 다음으로 넘어가요' },
   { t: '직접 달려 보기', x: () => '왼쪽 <b>달리기</b>를 누르고 방향을 고르면 3D로 운전해요. 방금 지은 노선을 고르려면 지도에서 노선을 먼저 눌러요.', el: () => $('modal').hidden ? $('bDrive') : null, done: () => typeof DRV !== 'undefined' && DRV.on, wait: '주행이 시작되면 다음으로 넘어가요' },
@@ -4969,7 +4984,7 @@ function buildLocalRoads() {
     net.nodes.set(id, n = Object.assign({ id, name, x, z, kind, edges: [], y: groundY(x, z), pad: 0 }, extra || {}));
     return n;
   };
-  const defs = [];
+  const defs = []; G.ldefs = defs;
   const restLots = G.restInfo.map(ri => { const R = ri.R, arr = []; let cx = 0, cz = 0, sg = 1, Lc = R.hw + 70;
     for (let u = -200; u <= 200; u += 8) { const s = clamp(ri.s0 + u, 0, R.len), o = posAt(R, s, 0, {}), o2 = posAt(R, clamp(s + 2, 0, R.len), 0, {}), o0 = posAt(R, clamp(s - 2, 0, R.len), 0, {}); const fx = o2.x - o0.x, fz = o2.z - o0.z, l = Math.hypot(fx, fz) || 1; arr.push({ x: o.x, z: o.z, fx: fx / l, fz: fz / l }); cx += o.x; cz += o.z; }
     const m = arr[arr.length >> 1], c = posAt(R, ri.s0, ri.sd * (R.hw + 70), {}), lac = -(c.x - m.x) * m.fz + (c.z - m.z) * m.fx; sg = Math.sign(lac) || 1; Lc = Math.abs(lac);
