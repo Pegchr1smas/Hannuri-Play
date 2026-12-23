@@ -1770,6 +1770,7 @@ function suggestNumber(P, ring, nat) {
 }
 if (false) module.exports = { W, H, CELL, KM, DS, DSM, MAP, NET, genMap, shapeRoute, extensionGeom, applyExtension, cutPieces, routeEnds, rebuildAll, runTraffic, buildGround, TR, fmtMoney, totalCost, suggestNumber, sampleH, nearestPlace, cellAt };
 
+const IC_TUN_CLR = 11; // samples (~690 m) an IC's centre keeps from any tunnel: its ramps and 변속차로 tapers (~650 m each way) stay in the open
 // ===== DESIGN MODE =====
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1865,6 +1866,9 @@ function drawRouteLine(r, opt = {}) {
   ctx.setLineDash([lw * 1.2, lw * 1.2]);
   for (const t of r.tunnels || []) { ctx.strokeStyle = 'rgba(30,30,30,.75)'; ctx.lineWidth = lw + 3.5; strokePath(P, t.a, t.b); ctx.strokeStyle = opt.preview ? '#ffd23f' : '#cfd6d2'; ctx.lineWidth = lw * 0.55; strokePath(P, t.a, t.b); }
   ctx.setLineDash([]);
+  if (UI.tool === 'ic' && !opt.preview && r.st) { // where an IC can't go: the stretch around each tunnel its ramps would run into
+    ctx.strokeStyle = 'rgba(255,80,70,.55)'; ctx.lineWidth = lw + 7; let a = -1;
+    for (let q = 0; q <= n; q++) { const bad = q < n && !clearOfTunnel(r, q, IC_TUN_CLR); if (bad && a < 0) a = q; if (!bad && a >= 0) { strokePath(P, a, q - 1); a = -1; } } }
   if (r.dspeed && (opt.sel || opt.preview)) { const E = engCheck(r); if (E) { ctx.strokeStyle = 'rgba(255,70,60,.9)'; ctx.lineWidth = lw + 5; for (const q of [...E.curves, ...E.grades, ...E.sight]) strokePath(P, Math.max(0, q.a - 1), Math.min(n - 1, q.b + 1)); } }
 }
 function drawMarkers(r, small) {
@@ -2188,7 +2192,7 @@ function updateStats() {
   const hint = $('hint');
   if (UI.tool === 'draw') hint.innerHTML = UI.mode === 'easy' ? '도시에서 도시로 <b>쭉 그어</b> 보세요. 터널, 교량, IC, JC, 휴게소는 알아서 들어가요.' : '지도를 <b>눌러 점을 찍고</b>, 마지막 점에서 <b>두 번 누르거나 Enter</b>로 끝내요. Esc 취소, ⌫ 한 점 지우기.';
   else if (UI.tool === 'select') hint.innerHTML = '노선을 눌러 자세히 보거나 고쳐요.';
-  else if (UI.tool === 'ic') hint.innerHTML = '노선 위를 눌러 <b>IC</b>를 놓아요. 교량·터널 위는 안 돼요.';
+  else if (UI.tool === 'ic') hint.innerHTML = '노선 위를 눌러 <b>IC</b>를 놓아요. 교량 위와 터널 근처(빨간 구간)는 안 돼요. 터널에 가까우면 램프가 터널 밖에 들어가는 자리로 옮겨요.';
   else if (UI.tool === 'extend') hint.innerHTML = UI.mode === 'easy' ? '노선 끝의 <b>노란 점에서 시작해 쭉 그으면</b> 같은 노선이 길어져요.' : '노선 끝의 <b>노란 점을 누르고</b> 점을 더 찍은 뒤, 마지막 점에서 <b>두 번 눌러</b> 연장해요.';
   else if (UI.tool === 'cut') hint.innerHTML = '노선 위를 누른 채 <b>따라 끌면</b> 그 구간만 철거해요. 가운데를 끊으면 두 토막이 돼요.';
   else if (UI.tool === 'rest') hint.innerHTML = '노선 위를 눌러 <b>휴게소</b>를 놓아요. 평지 구간에만 놓을 수 있어요.';
@@ -2286,6 +2290,19 @@ let spaceDown = false;
 // In pro mode a finger tap places its point when lifted, so the first finger of a pinch places nothing.
 const touchPts = new Map(); let pinch = null, tapPro = null;
 function cancelGesture() { const hadStroke = !!UI.stroke; UI.stroke = null; UI.cut = null; UI.pan = null; if (hadStroke) { UI.preview = null; if (UI.tool === 'extend') UI.ext = null; } tapPro = null; UI.dirty = true; }
+// put a user's IC on route r near sample i, moved out of a tunnel's reach if needed; returns the sample used or -1
+function placeIC(r, i) {
+      // the ramps and tapers (about ±650 m) must stay outside tunnels: if the spot is too near a portal, move to the nearest spot that fits
+      const fits = q => q >= 4 && q <= r.n - 5 && r.st[q] === 'G' && r.st[q - 1] === 'G' && r.st[q + 1] === 'G' && clearOfTunnel(r, q, IC_TUN_CLR) && !r.icList.some(c => Math.abs(c.i - q) < 8) && !r.jcList.some(j => Math.abs(j.i - q) < 8) && !r.restList.some(c => Math.abs(c.i - q) < 18);
+      if (nearestGround(r, i, 3) < 0 && clearOfTunnel(r, i, 0)) { toast('교량 위에는 IC를 놓을 수 없어요'); return -1; }
+      let g = -1; for (let d = 0; d <= 30 && g < 0; d++) for (const q of [i + d, i - d]) if (fits(q)) { g = q; break; }
+      if (g < 0) { const nearT = !clearOfTunnel(r, i, IC_TUN_CLR); toast(nearT ? '터널 입구와 가까워서 근처에 IC를 놓을 자리가 없어요' : r.restList.some(c => Math.abs(c.i - i) < 18) ? '휴게소와 너무 가까워요 (진출입로가 겹쳐요)' : '다른 IC·JC와 너무 가까워요'); return -1; }
+      if (Math.abs(g - i) > 3 && !clearOfTunnel(r, i, IC_TUN_CLR)) toast(`터널 입구와 가까워서 진출입로가 터널 밖에 들어가도록 약 ${Math.round(Math.abs(g - i) * DSM / 10) * 10} m 옮겼어요`);
+      const pl = nearestPlace(r.pts[g][0], r.pts[g][1]);
+      let nm = pl.name + ' IC'; if (r.icList.some(c => c.name === nm)) nm = pl.name + '2 IC';
+      UI.sel = r.id; tryChange(() => { ensurePro(r); r.ics.push({ i: g, type: '트럼펫형', name: nm }); r.ics.sort((a, b) => a.i - b.i); });
+  return g;
+}
 cv.addEventListener('pointerdown', e => {
   if (e.pointerType === 'touch') {
     touchPts.set(e.pointerId, evPos(e)); cv.setPointerCapture(e.pointerId);
@@ -2329,15 +2346,8 @@ function proDown(e) {
     const p = pickRoute(sx, sy, 14);
     if (!p) { toast('노선 위를 눌러 주세요'); return; }
     const r = p.r, i = p.i;
-    if (UI.tool === 'ic') {
-      const g = nearestGround(r, i, 3);
-      if (g < 0) { toast('교량이나 터널 위에는 IC를 놓을 수 없어요'); return; }
-      if (r.icList.some(c => Math.abs(c.i - g) < 8) || r.jcList.some(j => Math.abs(j.i - g) < 8) || g < 4 || g > r.n - 5) { toast('다른 IC·JC와 너무 가까워요'); return; }
-      if (r.restList.some(c => Math.abs(c.i - g) < 18)) { toast('휴게소와 너무 가까워요 (진출입로가 겹쳐요)'); return; }
-      const pl = nearestPlace(r.pts[g][0], r.pts[g][1]);
-      let nm = pl.name + ' IC'; if (r.icList.some(c => c.name === nm)) nm = pl.name + '2 IC';
-      UI.sel = r.id; tryChange(() => { ensurePro(r); r.ics.push({ i: g, type: '트럼펫형', name: nm }); r.ics.sort((a, b) => a.i - b.i); });
-    } else {
+    if (UI.tool === 'ic') placeIC(r, i);
+    else {
       let ok = true; for (let q = i - 8; q <= i + 8; q++) if (r.st[clamp(q, 0, r.n - 1)] !== 'G') ok = false;
       if (!ok) { toast('휴게소는 진출입로까지 교량·터널이 없는 평지 구간에만 놓을 수 있어요'); return; }
       if (r.icList.some(c => Math.abs(c.i - i) < 18) || r.jcList.some(j => Math.abs(j.i - i) < 18)) { toast('IC·JC와 너무 가까워요 (진출입로가 겹쳐요)'); return; }
@@ -2442,8 +2452,11 @@ function showHelp() {
 }
 
 // ---------- patch notes ----------
-const GAME_VER = 99;
+const GAME_VER = 100;
 const NOTES = [
+  ['12월 23일', 'v100', [
+    '상세 모드에서 IC를 터널 근처에 놓으면, 진출입로가 터널 밖에 들어가는 가장 가까운 자리로 옮겨요. IC 도구를 고르면 IC를 놓을 수 없는 터널 근처 구간이 빨갛게 보여요',
+    '휴게소와 본선 사이 녹지대의 작은 건물처럼 보이던 상자를 나무 줄로 바꿨어요']],
   ['12월 22일', 'v87~v99', [
     '전문가 모드: 설계속도(고속도로 120·100·80, 국도 80·60·50 km/h)를 고르면 그 기준으로 경사를 맞춰 설계하고, 곡선반경·종단경사·정지시거를 검사해 미달 구간을 빨갛게 보여 줘요. 설계속도에 맞춰 제한속도도 정해져요',
     '프로 모드 이름이 상세 모드로 바뀌었어요 (기능은 그대로)',
@@ -5588,7 +5601,8 @@ function buildRest(R, c) {
       pts.push(pt(179, 151.3)); outs.push(out(179, 151.3, 0.7, 0.7)); for (let L = 146; L >= 40; L -= 6) { pts.push(pt(179, L)); outs.push(out(179, L, 1, 0)); }
       railAlong(pts, outs); }
     // shrubs along the buffer
-    for (let u = -170; u <= 170; u += 9) if (rnd() < 0.8) box([0.2 + rnd() * 0.06, 0.36 + rnd() * 0.08, 0.17], u, 19 + rnd() * 3, 3 + rnd() * 2, 2.2, 0, 1 + rnd() * 0.5);
+    // (they used to be dark green boxes drawn with the building material, which read as little huts beside the main road): now a row of small trees
+    for (let u = -170; u <= 170; u += 9) if (rnd() < 0.8) { const o = Q(u + rnd() * 3, 19 + rnd() * 3), hh = 4.5 + rnd() * 2.5, g = 0.3 + rnd() * 0.1; (G.I.tree = G.I.tree || []).push([o.x, Y + hh / 2, o.z, hh * 0.42, hh, hh * 0.42, 0, [0.18 + rnd() * 0.04, g, 0.17]]); }
     // painted lane edge of the main aisle and direction arrows
     for (let u = -170; u < 170; u += 6) rect('tpaint', u, u + 3, 30.8, 31, PAINT);
     // car stall rows: [L of the stall mouth, depth sign (+1 = stall goes outward), u from, u to]
