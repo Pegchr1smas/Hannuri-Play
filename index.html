@@ -377,8 +377,9 @@ const PLACES = [
   ['신의주', 124.398, 40.100, 36], ['정주', 125.330, 39.695, 19], ['구성', 125.240, 39.980, 20], ['안주', 125.663, 39.618, 24], ['평성', 125.917, 39.246, 28], ['덕천', 126.300, 39.750, 24],
   ['개천', 125.890, 39.700, 32], ['희천', 126.280, 40.170, 17], ['강계', 126.590, 40.970, 25], ['만포', 126.290, 41.150, 12], ['혜산', 128.180, 41.400, 19], ['원산', 127.444, 39.153, 36],
   ['문천', 127.370, 39.250, 12], ['함흥', 127.536, 39.918, 77], ['신포', 128.180, 40.030, 15], ['단천', 128.910, 40.460, 35], ['김책', 129.200, 40.670, 21], ['길주', 129.320, 40.960, 13],
-  ['청진', 129.775, 41.795, 67], ['회령', 129.750, 42.440, 15], ['나선', 130.300, 42.330, 20]
-].map(p => [p[0], GU(p[1]), GV(p[2]), p[3], p[4]]);
+  ['청진', 129.775, 41.795, 67], ['회령', 129.750, 42.440, 15], ['나선', 130.300, 42.330, 20],
+  ['고성', 128.322, 34.973, 5.1, 0, 7] // 경남 고성군 (added at the end so saved designs keep their town numbers; its 도 is given here, the name is shared with 강원 고성)
+].map(p => [p[0], GU(p[1]), GV(p[2]), p[3], p[4], p[5]]);
 // provinces (도) and metropolitan cities: which one each place belongs to; metros sit inside a parent province
 const PROVS = ['경기도', '강원도', '충청북도', '충청남도', '전라북도', '전라남도', '경상북도', '경상남도', '제주도', '서울', '인천', '대전', '세종', '광주', '대구', '울산', '부산',
   '평안북도', '평안남도', '자강도', '양강도', '함경남도', '함경북도', '황해북도', '황해남도', '강원도(북)', '평양', '나선'];
@@ -520,7 +521,7 @@ function genMap() {
     }
   }
   // places
-  const places = PLACES.map((p, k) => ({ id: k, name: p[0], x: p[1] * W, y: p[2] * H, pop: p[3], cap: !!p[4], city: p[3] >= 20, prov: PROV_OF[p[0]] }));
+  const places = PLACES.map((p, k) => ({ id: k, name: p[0], x: p[1] * W, y: p[2] * H, pop: p[3], cap: !!p[4], city: p[3] >= 20, prov: p[5] !== undefined ? p[5] : PROV_OF[p[0]] }));
   for (const c of places) {
     let bx = Math.round(c.x), by = Math.round(c.y), best = 1e9;
     for (let dy = -12; dy <= 12; dy++) for (let dx = -12; dx <= 12; dx++) {
@@ -2461,12 +2462,14 @@ function askDirection(r) {
   ${qr ? `<div style="background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:10px;font-size:14px">지난번에 <b>${esc(qr.num)}번 ${esc(qr.name)}</b>${q.near ? ` ${esc(q.near)} 근처` : ''}에서 멈췄어요.<div class="btns" style="margin-top:7px"><button class="btn go" id="dR">이어 달리기</button></div></div>` : ''}
   <label>방향</label><div class="seg" id="dDir" style="margin-bottom:8px"><button data-d="1" class="on">${esc(r.startName)} → ${esc(r.endName)}</button><button data-d="-1">${esc(r.endName)} → ${esc(r.startName)}</button></div>
   <label>출발 지점</label><select id="dFrom"></select>
+  <label style="margin-top:8px">거리 표시 <small style="color:var(--dim)">(거리표·다음 휴게소·화면 목록)</small></label><div class="seg" id="dX"><button data-x="1" class="${DIST_X === 1 ? 'on' : ''}">게임 크기 그대로</button><button data-x="10" class="${DIST_X === 10 ? 'on' : ''}">실제처럼 ×10</button></div>
   <div class="btns"><button class="btn go" id="dGo">출발</button><button class="btn" id="dC">취소</button></div>`);
   const fill = () => { $('dFrom').innerHTML = startList(r, d).map(o => `<option value="${o.v}">${esc(o.t)}</option>`).join(''); };
   fill();
   $('dDir').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; d = +b.dataset.d; $('dDir').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); fill(); };
   $('dGo').onclick = () => { const v = $('dFrom').value; closeModal(); startDrive(r, d, v && v[0] === 'i' ? { i: +v.slice(1) } : undefined); };
   if ($('dR')) $('dR').onclick = () => { closeModal(); startDrive(qr, q.d, { s: q.s }, q.lane); };
+  $('dX').onclick = e => { const b = e.target.closest('[data-x]'); if (!b) return; const v = +b.dataset.x === 10 ? 10 : 1; if (v !== DIST_X) { DIST_X = v; DRV.dirty = true; try { localStorage.setItem('hannuri_distx', String(v)); } catch (_) { } } $('dX').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
   $('dC').onclick = closeModal;
 }
 function modal(html) { $('mcard').innerHTML = html; $('modal').hidden = false; }
@@ -2481,9 +2484,13 @@ function showHelp() {
 }
 
 // ---------- patch notes ----------
-const GAME_VER = 103;
+const GAME_VER = 104;
 const NOTES = [
-  ['12월 23일', 'v100~v103', [
+  ['12월 23일', 'v100~v104', [
+    '거리표 맨 위 줄이 앞으로 나올 큰 도시로 바뀌어요 (서울→대전→대구→부산). 도로표지 지침처럼 가운데·아래 줄은 다음 IC 두 곳이에요',
+    '분기점 바로 앞에 차로 위 표지판이 생겼어요. 직진 차로 위에는 ↓와 노선 번호·다음 큰 도시, 나가는 차로 위에는 ↗와 갈라지는 노선, 그 위에 출구 번호와 분기점 이름이 나와요',
+    '달리기 창에서 거리 표시를 고를 수 있어요. 게임 크기 그대로, 또는 실제처럼 ×10 (거리표·다음 휴게소·화면 목록만, IC 앞 2km/1km/500m 표지판은 그대로)',
+    '경남 고성군을 지도에 넣었어요',
     '노선 끝이 다른 도로 위에 닿을 때 교차로로 잘못 잡혀, 그 자리에 입체교차로 램프가 흙 둑에 파묻히던 버그를 고쳤어요 (와인딩 산길에서 잘 보였어요)',
     '같은 도시에서 나간 두 도로가 조금 나가서 엇갈리면 한쪽이 교량으로 넘어가요',
     '휴대폰에서 그리기 도구의 도로 종류·설계 방식 막대가 한 줄 버튼으로 접혀 있어요. 눌러서 펼치고 고르면 다시 접혀요. 큰 화면에서도 접기를 누를 수 있어요',
@@ -3001,6 +3008,23 @@ function line(key, a, b) { (G.L[key] = G.L[key] || []).push(a[0], a[1], a[2], b[
 // ---------- signs (lazy textures) ----------
 const SIGNF = "'Noto Sans KR',sans-serif";
 function addSign(o) { G.signs.push(o); }
+// 중요지 / 준중요지 for the top line of a 거리표 and the straight-on panel at a junction (도로표지 제작·설치 및 관리지침: the far line names
+// a major city as far ahead as is useful, and changes to the next one once you have passed it)
+const METRO_P = new Set('서울 인천 대전 세종 대구 광주 울산 부산 평양'.split(' ')), MAJOR_P = new Set('서울 인천 대전 세종 대구 광주 울산 부산 수원 춘천 청주 전주 창원 안동 제주 평양'.split(' ')), SEMI_P = new Set('원주 천안 포항 진주 목포 순천 강릉 충주 경주 여수 군산 개성 원산 함흥 청진 신의주 남포 사리원 해주 강계 혜산'.split(' '));
+function majorsOf(R) {
+  if (R.majors) return R.majors; const r = R.r, out = [];
+  for (const p of MAP.places) { const tier = METRO_P.has(p.name) ? 3 : MAJOR_P.has(p.name) ? 2 : SEMI_P.has(p.name) ? 1 : 0; if (!tier) continue;
+    let bi = -1, bd = (p.r || 2) + 2.5; for (let i = 0; i < r.n; i++) { const dd = Math.hypot(r.pts[i][0] - p.x, r.pts[i][1] - p.y); if (dd < bd) { bd = dd; bi = i; } }
+    if (bi >= 0) out.push({ s: R.S[kOf(R, bi)], name: p.name, tier }); }
+  return (R.majors = out.sort((a, b) => a.s - b.s));
+}
+// the far place for a sign at s, driving in direction d: the nearest major city at least ~3 km (game) ahead, else a 준중요지, else the end of the road
+function farPlace(R, s, d, skip, minD = 2500) {
+  const end = d > 0 ? R.len : 0, endName = d > 0 ? R.r.endName : R.r.startName, M = majorsOf(R).filter(m => (m.s - s) * d > minD && !(skip && skip.includes(m.name)));
+  M.sort((a, b) => Math.abs(a.s - s) - Math.abs(b.s - s));
+  const pick = M.find(m => m.tier === 3 && Math.abs(m.s - s) < 20000) || M.find(m => m.tier >= 2) || M.find(m => m.tier === 1); // a 특별시·광역시 within ~200 km (real) first, as far as is useful
+  return pick && Math.abs(pick.s - end) > 800 ? { name: pick.name, dist: Math.abs(pick.s - s) } : { name: endName, dist: Math.abs(end - s) };
+}
 // 경계표지 names: provinces by their full official names (특별자치도 since 2023-24), 시·군 by the town you meet first
 const PROV_EN = { '경기도': ['경기도', 'Gyeonggi-do'], '강원도': ['강원특별자치도', 'Gangwon State'], '충청북도': ['충청북도', 'Chungcheongbuk-do'], '충청남도': ['충청남도', 'Chungcheongnam-do'],
   '전라북도': ['전북특별자치도', 'Jeonbuk State'], '전라남도': ['전라남도', 'Jeollanam-do'], '경상북도': ['경상북도', 'Gyeongsangbuk-do'], '경상남도': ['경상남도', 'Gyeongsangnam-do'], '제주도': ['제주특별자치도', 'Jeju-do'],
@@ -3076,6 +3100,10 @@ function destLine(x, ko, X, cy, maxW, big) { // Korean name with the romanized n
   fitText(x, ko, maxW, big); x.fillText(ko, X, cy - big * 0.28);
   const en = romanize(ko); fitText(x, en, maxW, big * 0.42, 700); x.fillText(en, X, cy + big * 0.45);
 }
+// 거리 표시: the map is about 1/10 of real Korea, so far-away distances (거리표, next rest area, the list of places ahead) can be
+// shown ×10 to read like the real ones; the 2 km / 1 km / 500 m advance signs, cameras and lane drops always stay true to the road
+let DIST_X = 1; try { DIST_X = +localStorage.getItem('hannuri_distx') === 10 ? 10 : 1; } catch (_) { }
+function farTxt(m) { m *= DIST_X; return DIST_X > 1 ? Math.max(1, Math.round(m / 1000)) + 'km' : distTxt(m); }
 function distTxt(m) { return m >= 1000 ? (m / 1000).toFixed(m % 1000 ? 1 : 0) + 'km' : Math.round(m / 100) * 100 + 'm'; }
 const VMS_MSG = [ // 도로전광표지: a small orange line, then a big line in two colours
   ['과속차량 이동단속중', '감속', '안전운행'], ['졸음운전 사고 잇따라', '졸리면', '쉬어가세요'], ['전방 공사중 2km', '차로변경', '주의'],
@@ -3131,6 +3159,27 @@ const SIGN_DRAW = {
     x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; fitText(x, distTxt(o.dist), 180, h * 0.2); x.fillText(distTxt(o.dist), rx + 14, h * 0.2);
     arrowUR(x, rx + 14, h * 0.62, h * 0.25);
   },
+  jcSplit(x, w, h, o) { // at the junction itself (차로지정 방향표지): over the through lanes the road ahead with ↓ for each lane,
+    // over the exit lane the other road with ↗ (as at 서평택분기점: "남S 15 당진 ↓ ↓ ↓" and "동E 40 음성·안성 ↗")
+    signBase(x, w, h); const sh = h * 0.42, sx = h * 0.42, nat = o.onat;
+    const shield = (cx, cy) => { (nat ? drawNRShield : drawShield)(x, cx, cy, o.num, sh * (nat ? 0.72 : 1)); if (o.dir) { x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `800 ${sh * 0.24}px ${SIGNF}`; x.fillText(o.dir, cx, cy - sh * 0.66); } };
+    if (o.side === 'L') { // straight on: shield + one far place in the middle, arrows along the bottom over the lanes
+      const cy = h * 0.42; x.font = `900 ${h * 0.24}px ${SIGNF}`; const kw = Math.min(x.measureText(o.name).width, w * 0.36); x.font = `700 ${h * 0.11}px ${SIGNF}`; const ew = Math.min(x.measureText(romanize(o.name)).width, w * 0.3);
+      const tot = sh * 0.9 + w * 0.03 + kw + w * 0.02 + ew, x0 = (w - tot) / 2; shield(x0 + sh * 0.45, cy);
+      x.fillStyle = '#fff'; x.textAlign = 'left'; x.textBaseline = 'middle'; fitText(x, o.name, w * 0.36, h * 0.24); x.fillText(o.name, x0 + sh * 0.9 + w * 0.03, cy);
+      fitText(x, romanize(o.name), w * 0.3, h * 0.11, 700); x.fillText(romanize(o.name), x0 + sh * 0.9 + w * 0.05 + kw, cy + h * 0.03);
+      const n = Math.max(1, o.lanes || 2); for (let i = 0; i < n; i++) { const ax = w * (i + 0.5) / n; x.save(); x.translate(ax, h * 0.83); x.rotate(Math.PI); arrowUp(x, 0, 0, h * 0.1); x.restore(); }
+    } else { // the exit: the other road's shield and up to two places, ↗ on the right
+      shield(w * 0.06 + sh * 0.45, h * 0.55); const rows = (o.ways || []).slice(0, 2), rh = h * 0.72 / Math.max(1, rows.length);
+      rows.forEach((wy, i) => { const cy = h * 0.16 + rh * (i + 0.5); destLine(x, wy.name, w * 0.06 + sh + w * 0.04, cy, w * 0.52, Math.min(rh * 0.62, h * 0.26)); if (rows.length > 1 && wy.dir) { x.fillStyle = 'rgba(255,255,255,.85)'; x.textAlign = 'right'; x.font = `700 ${h * 0.09}px ${SIGNF}`; x.fillText(wy.dir, w * 0.06 + sh + w * 0.02, cy - rh * 0.25); } });
+      x.save(); x.fillStyle = '#c62b3a'; arrowUR(x, w * 0.86, h * 0.45, h * 0.24); x.restore();
+    }
+  },
+  jcNo(x, w, h, o) { // the small plate on top: exit number on black, the junction's name on green
+    x.fillStyle = '#0a6b45'; x.fillRect(0, 0, w, h); const bw = o.no ? h * 1.15 : 0; if (o.no) { x.fillStyle = '#111'; x.fillRect(h * 0.08, h * 0.08, bw - h * 0.08, h * 0.84); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; fitText(x, String(o.no), bw * 0.8, h * 0.62, 800); x.fillText(String(o.no), h * 0.08 + (bw - h * 0.08) / 2, h * 0.52); }
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; fitText(x, o.tab, w - bw - h * 0.3, h * 0.56, 800); x.fillText(o.tab, bw + (w - bw) / 2, h * 0.52);
+    x.strokeStyle = '#fff'; x.lineWidth = Math.max(2, h * 0.05); x.strokeRect(h * 0.03, h * 0.03, w - h * 0.06, h - h * 0.06);
+  },
   rest(x, w, h, o) { // rest-area advance sign like the real ones: a pictogram panel (식당, P, 주유소 with LPG, EV), the rest area with its distance, then the next rest area or 마지막휴게소
     const B = '#1d55b0', lw = Math.max(4, w * 0.008); x.fillStyle = B; x.fillRect(0, 0, w, h);
     const panel = (y0, y1) => { x.strokeStyle = '#fff'; x.lineWidth = lw; x.beginPath(); x.roundRect ? x.roundRect(lw * 1.5, y0, w - lw * 3, y1 - y0, 10) : x.rect(lw * 1.5, y0, w - lw * 3, y1 - y0); x.stroke(); };
@@ -3155,7 +3204,7 @@ const SIGN_DRAW = {
     const lh = h - y2, lb = y2 + lh * 0.64; x.textAlign = 'left';
     if (o.next) {
       const t1 = '다음휴게소 ' + o.next.replace(/휴게소$/, ''); fitText(x, t1, w * 0.58, lh * 0.5); const t1w = x.measureText(t1).width; x.fillText(t1, pad, lb - lh * 0.06);
-      x.textAlign = 'right'; fitText(x, distTxt(o.nextD), w * 0.3, lh * 0.5); x.fillText(distTxt(o.nextD), w - pad, lb - lh * 0.06);
+      x.textAlign = 'right'; fitText(x, farTxt(o.nextD), w * 0.3, lh * 0.5); x.fillText(farTxt(o.nextD), w - pad, lb - lh * 0.06);
       x.textAlign = 'left'; fitText(x, 'Next Service Area ' + romanize(o.next.replace(/휴게소$/, '')), w * 0.7, lh * 0.22, 700); x.fillText('Next Service Area ' + romanize(o.next.replace(/휴게소$/, '')), pad, h - lw * 3.2);
     } else {
       const t1 = '마지막휴게소'; fitText(x, t1, w * 0.48, lh * 0.52); const t1w = x.measureText(t1).width; x.fillText(t1, pad, lb);
@@ -4639,6 +4688,22 @@ function buildFacilities(R) {
     addSign({ ...sign, x: c[0] - c[3] * d * 0.4, y: c[1] + 7.6 + 0.2, z: c[2] - c[4] * d * 0.4, nx: -c[3] * d, nz: -c[4] * d, w, h });
     grpClose(gg, span(s, d, all ? -(hw + 1.5) : 0.9, Math.abs(l1) + 0.3), a[1], a[1] + 8 + h / 2, { R, tries: SHIFT.length, again: i => gantry(d, s + d * SHIFT[i], sign, true) });
   };
+  // a gantry with two signs: one over the through lanes and one over the exit lane, a small number plate on top of the exit one
+  const splitGantry = (d, s, sL, sR, sN, re) => {
+    s = clearToll(d, s); sL = natO(s, sL); sR = natO(s, sR); if (s < 30 || s > R.len - 30) return;
+    const k = idxAt(R, s)[0]; if (R.ST[k] === 1) return;
+    if (!re) { if (lastSign[d].some(q => Math.abs(q - s) < 140)) return; lastSign[d].push(s); }
+    const hw = hwAt(R, s), nl = Math.max(lnAt(R, s), 1), gg = grpOpen(), all = R.NZ && nzAt(R, s) !== 1;
+    const l0 = all ? -d * (hw + 1.2) : d * 0.9, l1 = d * (hw + 6.2), a = P(s, l0, 0), b = P(s, l1, 0);
+    ibox('steel', a[0], a[1] + 4, a[2], 0.45, 8, 0.45); ibox('steel', b[0], b[1] + 4, b[2], 0.45, 8, 0.45);
+    ibeam('steel', [a[0], a[1] + 7.6, a[2]], [b[0], b[1] + 7.6, b[2]], 0.5);
+    const wL = clamp(nl * 3.6 - 0.4, 6.5, 14), hL = 3.0, cL = P(s, d * (1.2 + nl * 1.8), 0);
+    addSign({ ...sL, x: cL[0] - cL[3] * d * 0.4, y: cL[1] + 7.6 + 0.2, z: cL[2] - cL[4] * d * 0.4, nx: -cL[3] * d, nz: -cL[4] * d, w: wL, h: hL });
+    const wR = 6.4, hR = 3.0, cR = P(s, d * (hw + 2.9), 0);
+    addSign({ ...sR, x: cR[0] - cR[3] * d * 0.4, y: cR[1] + 7.6 + 0.2, z: cR[2] - cR[4] * d * 0.4, nx: -cR[3] * d, nz: -cR[4] * d, w: wR, h: hR });
+    if (sN && sN.o.tab) addSign({ ...sN, x: cR[0] - cR[3] * d * 0.42, y: cR[1] + 7.6 + 0.2 + hR / 2 + 0.55, z: cR[2] - cR[4] * d * 0.42, nx: -cR[3] * d, nz: -cR[4] * d, w: 4.2, h: 0.8 });
+    grpClose(gg, span(s, d, all ? -(hw + 1.5) : 0.9, Math.abs(l1) + 0.3), a[1], a[1] + 8 + hR / 2 + 1.2, { R, tries: SHIFT.length, again: i => splitGantry(d, s + d * SHIFT[i], sL, sR, sN, true) });
+  };
   // cantilever: one tall pole on the shoulder with two arms reaching over the road, sign hung from them (like the 서밀양 photos)
   const CANT = [{ dl: 7 }, { du: -80 }, { du: 80 }, { du: -160 }, { du: 160 }, { du: -80, dl: 7 }];
   const cant = (d, s, sign, w, h, ex) => {
@@ -4782,7 +4847,12 @@ function buildFacilities(R) {
         const o = e.jc.other, jp = posAt(R, e.s, 0, {});
         const ways = [o.startName, o.endName].map(n => { const pl = MAP.places.find(p => p.name === n); let dir = ''; if (pl) { const dx = pl.x * CELL - jp.x, dz = pl.y * CELL - jp.z; dir = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? '동E' : '서W') : (dz > 0 ? '남S' : '북N'); } return { name: n, dir }; });
         const tab = e.name.replace(/\s*(JC|IC|입체교차로|교차로)$/, '') + (/JC$/.test(e.name) ? '분기점' : '');
-        for (const D of [2000, 1000, 500]) if (D < gap - 150) gantry(d, e.s - d * D, { kind: 'jc', o: { name: e.name, dist: D, num: o.num, onat: o.cls === 'nat', ways, rname: o.name, no: e.no, tab } });
+        for (const D of [2000, 1000]) if (D < gap - 150) gantry(d, e.s - d * D, { kind: 'jc', o: { name: e.name, dist: D, num: o.num, onat: o.cls === 'nat', ways, rname: o.name, no: e.no, tab } });
+        // at the junction itself: the lane sign over the split (through lanes ↓ to the next major city, the exit lane ↗ to the other road)
+        if (500 < gap - 150) { const sS = e.s - d * 500, a0 = posAt(R, sS, 0, {}), a1 = posAt(R, clamp(sS + d * 3000, 0, R.len), 0, {}), ddx = a1.x - a0.x, ddz = a1.z - a0.z;
+          const sdir = Math.abs(ddx) > Math.abs(ddz) ? (ddx > 0 ? '동E' : '서W') : (ddz > 0 ? '남S' : '북N'), fp = farPlace(R, sS, d);
+          splitGantry(d, sS, { kind: 'jcSplit', o: { side: 'L', num: r.num, onat: !!R.NZ, dir: sdir, name: fp.name, lanes: Math.max(1, lnAt(R, sS)) } },
+            { kind: 'jcSplit', o: { side: 'R', num: o.num, onat: o.cls === 'nat', dir: ways.length === 1 ? ways[0].dir : '', ways } }, { kind: 'jcNo', o: { no: e.no, tab } }); }
       }
       if (e.type === 'rest') { // side signs measured from where the rest-area ramp leaves (450 m before it)
         const nx = travel.find(q => q.type === 'rest' && (q.s - e.s) * d > 400), sx = e.s - d * 450;
@@ -4790,8 +4860,8 @@ function buildFacilities(R) {
       }
       // distance confirmation after event
       const after = travel.filter(q => (q.s - e.s) * d > 300 && q.type !== 'rest').slice(0, 2);
-      const rows = after.map(q => [q.name.replace(/\s*IC$/, '').replace(/\s*JC$/, '분기점'), distTxt(Math.abs(q.s - e.s))]);
-      rows.push([endName, distTxt(Math.abs((d === 1 ? R.len : 0) - e.s))]);
+      const rows = after.map(q => [q.name.replace(/\s*IC$/, '').replace(/\s*JC$/, '분기점'), farTxt(Math.abs(q.s - e.s))]);
+      { const fp = farPlace(R, e.s, d, rows.map(x => x[0]), Math.max(2500, ...after.map(q => Math.abs(q.s - e.s) + 800))); rows.push([fp.name, farTxt(fp.dist)]); } // top line: the next major city ahead (서울→대전→대구→부산), the end of the road only when none is left
       const rr = rows.slice(-3).reverse(); // farthest place on top, nearest at the bottom, as on the real signs
       if (e.type !== 'rest') cant(d, e.s + d * 650, { kind: 'dist', o: { num: r.num, rname: r.name, rows: rr } }, 7.2, 0.75 + 1.05 * rr.length);
       prevS = e.s;
@@ -5888,7 +5958,7 @@ function drawExitTab(x, nw, w, h, no, name) {
   x.beginPath(); x.moveTo(cx - 14, h * 0.66); x.quadraticCurveTo(cx - 14, h * 0.42, cx + 12, h * 0.34); x.stroke();
   x.save(); x.translate(cx + 16, h * 0.32); x.rotate(-0.5); x.beginPath(); x.moveTo(12, 0); x.lineTo(-6, -11); x.lineTo(-6, 11); x.closePath(); x.fill(); x.restore();
 }
-const SIGN_PX = 512, SIGN_HI = new Set(['ic', 'jc', 'dist', 'rest', 'start', 'end', 'xsign', 'raFacade', 'raShop', 'raGas', 'pylon', 'vms']);
+const SIGN_PX = 512, SIGN_HI = new Set(['ic', 'jc', 'jcSplit', 'jcNo', 'dist', 'rest', 'start', 'end', 'xsign', 'raFacade', 'raShop', 'raGas', 'pylon', 'vms']);
 function makeSignMesh(sg) {
   const ratio = sg.h / sg.w, hi = SIGN_HI.has(sg.kind) ? 2 : 1, cw = sg.px || SIGN_PX, ch = Math.max(64, Math.round(cw * ratio / 8) * 8);
   const c = cnv(sg.kind === 'speed' ? 256 : cw * hi, sg.kind === 'speed' ? 256 : ch * hi), x = c.getContext('2d');
@@ -7046,7 +7116,7 @@ function hud(o) {
         const key = Math.round(q.sT) + '_' + DRV.d; if (dd < 600 && dd > 0 && DRV.lat > laneOff(R, q.from - 1) - 1.8 && (DRV.laneWarned || (DRV.laneWarned = {}))[key] !== 1) { DRV.laneWarned[key] = 1; toast(`오른쪽 차로가 ${distTxt(Math.max(100, Math.round(dd / 100) * 100))} 앞에서 끝나요 · 왼쪽 차로로 옮기세요`); }
         break; } } }
   if (DRV.trk) $('hudNext').innerHTML = `<div><span>${esc(DRV.trk.label || '')}</span><b>${distTxt(Math.max(0, DRV.trk.len - DRV.ts))}</b></div>`; else
-  $('hudNext').innerHTML = (DRV.trk ? '' : DRV.laneEndRow + DRV.camRow) + ne.map(([d, e]) => `<div><span>${esc(e.name)}</span><b>${distTxt(d)}</b></div>`).join('') + `<div><span>${esc(DRV.d > 0 ? r.endName : r.startName)} 종점</span><b>${distTxt(end)}</b></div>`;
+  $('hudNext').innerHTML = (DRV.trk ? '' : DRV.laneEndRow + DRV.camRow) + ne.map(([d, e]) => `<div><span>${esc(e.name)}</span><b>${farTxt(d)}</b></div>`).join('') + `<div><span>${esc(DRV.d > 0 ? r.endName : r.startName)} 종점</span><b>${farTxt(end)}</b></div>`;
   const pr = $('prompt');
   if (DRV.mode !== 'drive') pr.hidden = true;
   else if (DRV.toastMsg && performance.now() - DRV.toastT < 3500) { pr.hidden = false; pr.textContent = DRV.toastMsg; }
