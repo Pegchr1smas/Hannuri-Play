@@ -183,7 +183,7 @@ body.pro .tool.pro{display:flex}
   #pToggle{display:block;position:fixed;right:8px;bottom:calc(40vh + 8px);z-index:6;border:2px solid rgba(255,255,255,.7);background:rgba(10,30,22,.92);border-radius:10px;padding:4px 10px;font-size:12px;font-weight:700}
   body.pfold #pToggle{bottom:10px}
   #legend{display:none}#zoom{right:8px;bottom:calc(40vh + 46px)}body.pfold #zoom{bottom:48px}#zoom button{width:38px;height:38px}
-  #styleBar{flex-wrap:wrap;justify-content:center;max-width:96%;top:8px}#styleBar button{padding:4px 7px;font-size:12px}#styleBar.mini{padding:3px}
+  #styleBar{flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 16px);top:8px}#styleBar button{padding:4px 7px;font-size:12px}#styleBar.mini{padding:3px}
   #hint{font-size:12px;top:auto;bottom:calc(40vh + 10px);padding:5px 26px 5px 10px;pointer-events:auto;max-width:calc(100% - 120px);left:8px;transform:none;text-align:left}body.pfold #hint{bottom:10px}#hint .hx{display:block;position:absolute;right:7px;top:50%;transform:translateY(-50%);opacity:.7}
 }
 /* phones on their side: the list stays at the side, everything a little smaller */
@@ -1212,6 +1212,7 @@ function deriveRoute(r, earlier) {
           // two roads leaving the same town can still cross a little way out (a winding road weaves): no junction there,
           // but one passes over the other on a bridge instead of the two being buried in one heap of earth
           if (nearEnd) { if (ia > 2 && ia < n - 3 && ib > 2 && ib < Q.length - 3 && !pass.some(c => c.o === o && Math.abs(c.ia - ia) < 16)) pass.push({ o, ia, ib, pass: true }); continue; }
+          if (ia < 2 || ia > n - 3 || ib < 2 || ib > Q.length - 3) continue; // a road's very end lying on another road is where it meets it (a tee), not a crossing
           cross.push({ o, ia, ib, x: P[i][0] + (P[i + 1][0] - P[i][0]) * hit[0], y: P[i][1] + (P[i + 1][1] - P[i][1]) * hit[0] });
         }
       }
@@ -2013,7 +2014,7 @@ function renderStyleBar() {
   b.hidden = UI.tool !== 'draw';
   if (UI.sbOpen === undefined) UI.sbOpen = !narrowUI();
   b.classList.toggle('mini', !UI.sbOpen);
-  if (!UI.sbOpen) { b.innerHTML = `<button data-sbo="1" class="sum">${UI.cls === 'nat' ? '국도' : '고속도로'} · ${STYLES[curStyle()].name}<small>눌러서 바꾸기 ▾</small></button>`; return; }
+  if (!UI.sbOpen) { b.innerHTML = `<button data-sbo="1" class="sum">${UI.cls === 'nat' ? '국도' : '고속도로'} · ${STYLES[curStyle()].name} ▾</button>`; return; }
   b.innerHTML = '<span style="align-self:center;font-size:12px;color:var(--dim);padding:0 4px">도로 종류</span>' + [['hw', '고속도로', '유료·IC'], ['nat', '국도', '무료·교차로']].map(([k, t, s]) => `<button data-cls="${k}" class="${(UI.cls === 'nat' ? 'nat' : 'hw') === k ? 'on' : ''}">${t}<small>${s}</small></button>`).join('') + '<span style="align-self:center;font-size:12px;color:var(--dim);padding:0 4px 0 10px">설계 방식</span>' + styleBtns(UI.cls, curStyle()) + '<button data-sbo="0" class="fold" title="이 막대를 작게 접어요">접기 ▴</button>';
 }
 // small screens (phones): the road-type bar starts folded to one button, and the hint sits low and can be closed
@@ -2480,9 +2481,11 @@ function showHelp() {
 }
 
 // ---------- patch notes ----------
-const GAME_VER = 102;
+const GAME_VER = 103;
 const NOTES = [
-  ['12월 23일', 'v100~v102', [
+  ['12월 23일', 'v100~v103', [
+    '노선 끝이 다른 도로 위에 닿을 때 교차로로 잘못 잡혀, 그 자리에 입체교차로 램프가 흙 둑에 파묻히던 버그를 고쳤어요 (와인딩 산길에서 잘 보였어요)',
+    '같은 도시에서 나간 두 도로가 조금 나가서 엇갈리면 한쪽이 교량으로 넘어가요',
     '휴대폰에서 그리기 도구의 도로 종류·설계 방식 막대가 한 줄 버튼으로 접혀 있어요. 눌러서 펼치고 고르면 다시 접혀요. 큰 화면에서도 접기를 누를 수 있어요',
     '휴대폰에서 안내 문구는 지도 아래쪽에 작게 나오고, 눌러서 닫을 수 있어요',
     '도로가 시·도 경계를 넘는 곳마다 경계표지가 서요. 위에는 들어가는 시·도 이름과 영문, 아래에는 시·군 이름이 나와요',
