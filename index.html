@@ -2484,9 +2484,10 @@ function showHelp() {
 }
 
 // ---------- patch notes ----------
-const GAME_VER = 104;
+const GAME_VER = 105;
 const NOTES = [
-  ['12월 23일', 'v100~v104', [
+  ['12월 23일', 'v100~v105', [
+    '고속도로 중앙분리대 윗면에 칠해지던 시선유도 색을 없앴어요. 이제 옆면에만 칠해져요',
     '거리표 맨 위 줄이 앞으로 나올 큰 도시로 바뀌어요 (서울→대전→대구→부산). 도로표지 지침처럼 가운데·아래 줄은 다음 IC 두 곳이에요',
     '분기점 바로 앞에 차로 위 표지판이 생겼어요. 직진 차로 위에는 ↓와 노선 번호·다음 큰 도시, 나가는 차로 위에는 ↗와 갈라지는 노선, 그 위에 출구 번호와 분기점 이름이 나와요',
     '달리기 창에서 거리 표시를 고를 수 있어요. 게임 크기 그대로, 또는 실제처럼 ×10 (거리표·다음 휴게소·화면 목록만, IC 앞 2km/1km/500m 표지판은 그대로)',
@@ -4124,7 +4125,7 @@ function buildRoute(R) {
       // delineation paint: a solid band with a 12 m hatched (빗살) section every 50 m; green for odd (남북) routes, sky blue for even (동서)
       const g = (+r.num) % 2 ? 'G' : 'B';
       for (const sd of [-1, 1]) sweep('mstripe' + g, F, [[sd * 0.168, 0.74, 0], [sd * 0.1435, 1.0, 1]], 150);
-      for (const sd of [-1, 1]) sweep('mtop' + g, F, [[sd * 0.12, 1.275, 0], [sd * 1e-4, 1.275, 1]]);
+      // (the barrier's top stays bare concrete: the coloured band is only painted on its two sides)
       // yellow/black 갈매기 chevrons on sharp curves, pointing the way each carriageway drives
       // (도로안전시설 지침 곡선부 R<1,000: groups of black and yellow chevrons painted on the barrier, over the coloured line)
       // groups of five touching chevrons (>>>>>) with a gap between groups, a little taller than the coloured band
