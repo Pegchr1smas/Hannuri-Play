@@ -115,7 +115,7 @@ body.pro .tool.pro{display:flex}
 .hud{position:absolute;pointer-events:none}
 #hudRoute{left:14px;top:14px;display:flex;gap:10px;align-items:center;background:rgba(10,30,22,.78);padding:8px 12px;border-radius:12px}
 #hudRoute canvas{width:40px;height:46px}
-#hudRoute b{font-size:17px;display:block}
+#hudRoute b{font-size:17px;display:block;word-break:keep-all}#hudRoute{max-width:max(200px,calc(50% - 270px))}
 #hudRoute small{color:#cfe8da}#hudRoute em{display:block;font-style:normal;font-size:12px;font-weight:700;color:#ffd23f}#hudRoute em[hidden]{display:none}
 #hudNext{right:14px;top:14px;background:rgba(10,30,22,.78);border-radius:12px;padding:8px 12px;min-width:210px;font-size:14px}
 #hudNext div{display:flex;justify-content:space-between;gap:12px;padding:2px 0}
@@ -125,13 +125,13 @@ body.pro .tool.pro{display:flex}
 #speedo small{display:block;font-size:14px}
 #prompt{left:50%;bottom:120px;transform:translateX(-50%);background:var(--sign);border:2px solid #fff;border-radius:12px;padding:9px 16px;font-weight:700;font-size:16px}
 #prompt[hidden],#tunnelTag[hidden],#crash[hidden]{display:none}
-#keys{left:14px;bottom:14px;font-size:12px;background:rgba(10,30,22,.7);padding:8px 10px;border-radius:10px;line-height:1.7}
+#keys{left:14px;bottom:14px;max-width:calc(100% - 200px);font-size:12px;background:rgba(10,30,22,.7);padding:8px 10px;border-radius:10px;line-height:1.7}
 #keys kbd{background:#fff;color:#111;border-radius:4px;padding:0 5px;font-family:inherit;font-weight:700;font-size:11px}
 #mini{left:14px;bottom:110px;width:117px;height:156px;border-radius:10px;border:2px solid rgba(255,255,255,.55)}
 /* first-person view: the car's own screens show speed and the map, so the big readouts step aside and nothing covers the mirrors */
 #drive.ck #mini,#drive.ck #speedo,#drive.ck #keys{display:none}
 #drive.ck #dbtns{right:auto;bottom:auto;left:50%;top:58px;transform:translateX(-50%);flex-direction:row;gap:6px}#drive.ck #dbtns button{padding:4px 10px;font-size:13px;background:rgba(10,30,22,.7)}
-#drive.ck #whud{left:50%;bottom:auto;top:98px;transform:translateX(-50%)} /* first-person: nothing but E offers on the dashboard; the buttons sit in a row at the top of the windscreen */
+#drive.ck #whud{left:50%;bottom:auto;top:98px;transform:translateX(-50%)}#drive.ck #tunnelTag{top:134px}#drive.ck #dVolL input{width:72px}#drive.ck #dVolL{padding:2px 8px;border-width:1px} /* first-person: nothing but E offers on the dashboard; the buttons sit in a row at the top of the windscreen */
 #drive.ck #prompt{left:auto;right:14px;bottom:14px;transform:none;max-width:min(46%,560px);font-size:15px;padding:7px 13px;background:rgba(16,74,48,.88);text-align:right} /* first-person: E offers and notices sit low on the dashboard, off the windscreen */
 #drive.ck #region{right:auto;left:14px;top:230px;width:230px;padding:7px 10px 6px;max-height:calc(56% - 240px);overflow:auto;background:rgba(10,30,22,.82)}#drive.ck #region .rinfo h3{font-size:15px}#drive.ck #region .rrow{font-size:12.5px}#drive.ck #region .rrow span{flex-basis:66px}
 #drive.ck #hudNext{right:auto;left:14px;top:84px;min-width:0;width:230px;font-size:13px;padding:6px 10px;background:rgba(10,30,22,.62)}
@@ -149,7 +149,8 @@ body.pro .tool.pro{display:flex}
 .whCenRow{margin:4px 0 6px}.whCenRow button{padding:4px 10px}.whNote{color:#9fb3a8;font-size:12px}
 .whRaw{font-size:11px;color:#9fc4b0;white-space:pre-wrap;margin:8px 0 0;background:rgba(0,0,0,.3);padding:6px;border-radius:6px}
 #tunnelTag{left:50%;top:68px;transform:translateX(-50%);background:rgba(0,0,0,.6);border-radius:10px;padding:6px 14px;font-weight:700}
-#where{left:50%;top:14px;transform:translateX(-50%);background:rgba(10,30,22,.72);border-radius:10px;padding:4px 12px;font-size:13px;font-weight:700;white-space:nowrap;transition:font-size .3s,padding .3s}#where[hidden]{display:none}#where.big{font-size:22px;padding:8px 18px;background:rgba(10,30,22,.88);border:2px solid #f2c230}#drive.ck #where{top:10px}body.touch #where{top:6px;font-size:12px}
+#hudWhere{display:block;font-size:12px;opacity:.9}#hudWhere:empty{display:none}
+#whereBig{left:50%;top:30%;transform:translateX(-50%);background:rgba(10,30,22,.88);border:2px solid #f2c230;border-radius:12px;padding:8px 18px;font-size:22px;font-weight:800;white-space:nowrap;pointer-events:none;animation:regIn .35s ease-out}#whereBig[hidden]{display:none}body.touch #whereBig{font-size:17px;padding:6px 14px;top:52%}
 #vbar{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:flex;gap:6px;pointer-events:auto;z-index:3}
 #vbar button{border:2px solid rgba(255,255,255,.6);background:rgba(10,30,22,.75);color:#fff;border-radius:10px;padding:5px 10px;font-weight:700;font-size:13px;line-height:1.2;cursor:pointer;font-family:inherit}
 #vbar button small{display:block;font-size:10px;font-weight:400;opacity:.8}
@@ -157,7 +158,7 @@ body.pro .tool.pro{display:flex}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s;z-index:2}
 #crash{left:50%;top:36%;transform:translateX(-50%);font-size:34px;font-weight:900;color:#ffdf3a;text-shadow:0 3px 10px rgba(0,0,0,.7);animation:crashPop .5s ease-out}
 @keyframes crashPop{from{transform:translateX(-50%) scale(1.6);opacity:0}to{transform:translateX(-50%) scale(1);opacity:1}}
-#region{right:14px;top:210px;width:300px;background:rgba(10,30,22,.9);border:2px solid #f2c230;border-radius:12px;padding:10px 12px 8px;pointer-events:auto;animation:regIn .4s ease-out;z-index:3}
+#region{left:14px;top:96px;width:300px;max-height:calc(100% - 400px);overflow:auto;background:rgba(10,30,22,.9);border:2px solid #f2c230;border-radius:12px;padding:10px 12px 8px;pointer-events:auto;animation:regIn .4s ease-out;z-index:3}
 #region[hidden]{display:none}
 @keyframes regIn{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
 .rinfo h3{margin:0 0 6px;font-size:17px;color:#f2c230}
@@ -169,7 +170,7 @@ body.pro .tool.pro{display:flex}
 .card .rinfo h3{color:#f2c230}
 .card .rinfo .rrow span{color:var(--dim)}
 #region .rclose{margin-top:6px;border:1px solid rgba(255,255,255,.6);background:transparent;color:#fff;border-radius:8px;padding:3px 10px;font-size:12px;cursor:pointer;font-family:inherit}
-#dbtns{position:absolute;right:14px;bottom:110px;display:flex;flex-direction:column;gap:8px}
+#dbtns{position:absolute;right:14px;bottom:132px;display:flex;flex-direction:column;gap:8px}
 #dbtns button{border:2px solid #fff;background:rgba(10,30,22,.8);border-radius:10px;padding:7px 12px;font-weight:700}
 #dVolL{display:flex;align-items:center;gap:6px;border:2px solid #fff;background:rgba(10,30,22,.8);border-radius:10px;padding:5px 10px;font-weight:700;font-size:13px;color:#fff}#dVolL input{width:110px;accent-color:#3ccf6e}#dVolL b{min-width:34px;text-align:right;font-size:12px}#drive.ck #dVolL{padding:2px 8px;background:rgba(10,30,22,.7)}
 #loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0e1a15;font-size:18px;font-weight:700}
@@ -208,22 +209,22 @@ body.touch #tc{display:block;position:absolute;inset:0;pointer-events:none;z-ind
 #tcBrk{right:calc(104px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));width:80px;height:84px;font-size:16px;background:rgba(90,36,34,.6)!important}
 #tcBrk.down{background:rgba(255,90,70,.9)!important}
 #tcRow{position:absolute;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));display:flex;flex-wrap:wrap;justify-content:center;gap:6px;width:min(360px,calc(100% - 490px));pointer-events:none}
-#drive.ck #tcRow{left:44%;width:min(320px,calc(100% - 520px))}
+#drive.ck #tcRow{left:calc(50% + 120px);width:min(320px,calc(100% - 520px))}
 #tcRow button{position:static;height:42px;min-width:44px;padding:0 9px;font-size:13px;border-radius:11px}
 #tcRow button.gear{display:none}body.manual #tcRow button.gear{display:block}
 body.touch #keys,body.touch #vbar,body.touch #dbtns{display:none}
 body.touch #speedo{right:auto;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));text-align:center}body.touch #speedo small{display:inline;margin-left:4px}
-body.touch #speedo b{font-size:38px}body.touch #tunnelTag{top:150px}
-body.touch #prompt{bottom:auto;top:108px;max-width:92%;text-align:center}body.touch #drive.ck #prompt{top:auto;right:auto;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));max-width:calc(100% - 400px);text-align:center}
+body.touch #speedo b{font-size:38px}body.touch #tunnelTag{top:162px}
+body.touch #prompt{bottom:calc(62px + env(safe-area-inset-bottom));max-width:calc(100% - 400px);text-align:center}body.touch #drive.ck #prompt{top:auto;right:auto;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));max-width:calc(100% - 400px);text-align:center}
 body.touch #mini{bottom:auto;top:84px;left:14px;width:96px;height:128px}
 body.touch #drive.ck #hudNext{top:84px}
 body.touch #hudNext{min-width:0;font-size:12.5px;padding:6px 9px;max-width:46%}
-body.touch #hudRoute{padding:5px 9px;gap:7px;max-width:50%}body.touch #hudRoute canvas{width:30px;height:35px}body.touch #hudRoute b{font-size:14px}body.touch #hudRoute small{font-size:12px}
-body.touch #region{width:min(300px,80vw);top:60px;max-height:calc(100% - 190px);overflow:auto}body.touch #drive.ck #region{left:auto;right:8px;top:60px;width:min(250px,40vw);max-height:calc(100% - 200px)}
+body.touch #hudRoute{padding:5px 9px;gap:7px;max-width:max(160px,calc(50% - 190px))}body.touch #hudRoute canvas{width:30px;height:35px}body.touch #hudRoute b{font-size:14px}body.touch #hudRoute small{font-size:12px}
+body.touch #region{width:min(300px,calc(50% - 196px));min-width:200px;top:60px;max-height:calc(100% - 190px);overflow:auto}body.touch #drive.ck #region{left:auto;right:8px;top:60px;width:min(250px,40vw);max-height:calc(100% - 200px)}
 #tcTip{position:absolute;left:50%;top:40%;transform:translateX(-50%);background:rgba(10,30,22,.9);border:2px solid #fff;border-radius:12px;padding:10px 14px;font-weight:700;text-align:center;pointer-events:none}
 #tcTip[hidden]{display:none}
 @media(max-height:430px){body.touch #mini{display:none}body.touch #tc .steer{width:66px;height:66px}#tcR{left:calc(90px + env(safe-area-inset-left))}#tcGas{height:96px;width:72px}#tcBrk{height:70px;width:72px;right:calc(94px + env(safe-area-inset-right))}#tcRow button{height:38px;font-size:12px;padding:0 7px}body.touch #speedo b{font-size:32px}#tcRow{width:min(340px,calc(100% - 440px))}}
-@media(max-width:600px){#tcRow,#drive.ck #tcRow{top:50%;left:auto;right:8px;transform:translateY(-50%);flex-direction:column;flex-wrap:nowrap;width:auto}#tcRow button{height:38px}body.touch #speedo{bottom:calc(150px + env(safe-area-inset-bottom))}body.touch #hudNext{max-width:44%}body.touch #drive.ck #prompt{bottom:calc(150px + env(safe-area-inset-bottom));max-width:92%}}
+@media(max-width:600px){#tcRow,#drive.ck #tcRow{top:50%;left:auto;right:8px;transform:translateY(-50%);flex-direction:column;flex-wrap:nowrap;width:auto}#tcRow button{height:38px}body.touch #speedo{bottom:calc(150px + env(safe-area-inset-bottom))}body.touch #hudNext{max-width:44%}body.touch #prompt{bottom:calc(200px + env(safe-area-inset-bottom));max-width:92%}body.touch #drive.ck #prompt{bottom:calc(150px + env(safe-area-inset-bottom));max-width:92%}}
 </style>
 </head>
 <body>
@@ -270,7 +271,7 @@ body.touch #region{width:min(300px,80vw);top:60px;max-height:calc(100% - 190px);
 <div id="tutRing" hidden></div><div id="tut" hidden></div>
 <div id="drive" hidden>
   <canvas id="gl"></canvas>
-  <div class="hud" id="hudRoute"><canvas id="hudShield" width="80" height="92"></canvas><div><b id="hudName"></b><small id="hudDir"></small><em id="hudMode" hidden></em></div></div>
+  <div class="hud" id="hudRoute"><canvas id="hudShield" width="80" height="92"></canvas><div><b id="hudName"></b><small id="hudDir"></small><em id="hudMode" hidden></em><small id="hudWhere"></small></div></div>
   <div class="hud" id="hudNext"></div>
   <div class="hud" id="tunnelTag" hidden></div>
   <canvas class="hud" id="mini" width="300" height="400"></canvas>
@@ -2562,8 +2563,13 @@ function showHelp() {
 }
 
 // ---------- patch notes ----------
-const GAME_VER = 111;
+const GAME_VER = 112;
 const NOTES = [
+  ['12월 24일', 'v112', [
+    '주행 화면의 표시들이 서로 겹치던 걸 고쳤어요. 도·시군은 노선 이름 상자 안으로 옮기고, 바뀔 때만 가운데에 잠깐 떠요',
+    '운전석 시점에서 터널 안내가 버튼 줄 아래로 내려가고, 지역 안내 카드는 다음 IC 목록 아래에 붙어요',
+    '노선 이름이 길거나 안내가 많아져도 상자들이 아래로 비켜서 겹치지 않아요. PC·태블릿·폰 화면 크기별로 확인했어요',
+  ]],
   ['12월 24일', 'v111', [
     '간편 모드에서 그리다가 빈 땅에서 손을 떼도 노선이 끊기지 않아요. 점선으로 남고, 끝을 다시 누르면 이어 그려요. 완성은 Enter, 두 번 누르기, 또는 완성 버튼 (로드클럽 Sophisticated님 의견)',
     '같은 종류 노선의 끝에서 그리기 시작하면 그 노선의 연장으로 붙어요. 따로 만들고 싶으면 "새 노선으로"를 누르세요',
@@ -6836,7 +6842,7 @@ function townHTML(name) { // the town's local products, places to see and food, 
 function showRegion(name) {
   const h = townHTML(name); let el = $('region'); if (!h) { if (el) el.hidden = true; return; }
   if (!el) { el = document.createElement('div'); el.id = 'region'; el.className = 'hud'; $('drive').appendChild(el); }
-  el.innerHTML = h + '<button class="rclose" title="닫기">닫기</button>'; el.hidden = false; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  el.innerHTML = h + '<button class="rclose" title="닫기">닫기</button>'; el.hidden = false; DRV.stackT = 0; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
   el.querySelector('.rclose').onclick = () => { el.hidden = true; };
   clearTimeout(DRV.regionT); DRV.regionT = setTimeout(() => { el.hidden = true; }, 16000);
 }
@@ -7288,7 +7294,7 @@ function driveFrame(now) {
   updateTraffic(R, o);
   if (!DRV.signT || now - DRV.signT > 400) { DRV.signT = now; updateSigns(o.x, o.z); hud(o); }
   { const ckv = DRV.cam === 1; if (DRV.ckCls !== ckv) { DRV.ckCls = ckv; const dv = $('drive'); if (dv && dv.classList) dv.classList.toggle('ck', ckv); } }
-  { const rg = $('region'), hn = $('hudNext'); if (rg && !rg.hidden && hn) { const t = DRV.cam === 1 && !TOUCH ? Math.round((hn.offsetTop || 84) + (hn.offsetHeight || 120) + 8) + 'px' : ''; if (rg.style.top !== t) rg.style.top = t; } } // first person: the region card sits under the route list, off the windscreen
+  hudStack(); // boxes in the left column sit one under the other, whatever their height
   if (DRV.cam === 1 && G.ck) cockpitRender(o, yaw, dd0, inT, now);
   headlights(inT);
   cullWorld(cam, TOUCH ? 0.75 : 1);
@@ -7306,11 +7312,43 @@ function whereAt(x, z) {
   let b = null, bd = 1e9; for (const p of MAP.places) { if (p.prov !== pk) continue; const d = Math.hypot(p.x - u, p.y - v); if (d < bd) { bd = d; b = p; } }
   return { prov: pn, sub: b ? b.name + (GUN.has(b.name) ? '군' : '시') : '' };
 }
-function whereHud(o) {
-  let el = $('where'); if (!el) { el = document.createElement('div'); el.id = 'where'; el.className = 'hud'; $('drive').appendChild(el); }
-  const w = whereAt(o.x, o.z); if (!w) { el.hidden = true; return; }
-  const t = w.sub ? w.prov + ' ' + w.sub : w.prov; el.hidden = false;
-  if (el.dataset.t !== t) { const first = !el.dataset.t; el.dataset.t = t; el.textContent = t; if (!first) { el.classList.remove('big'); void el.offsetWidth; el.classList.add('big'); clearTimeout(DRV.whereT); DRV.whereT = setTimeout(() => el.classList.remove('big'), 2600); } }
+/* the left column: the route box, then (first person) the route list, then the town card, each just under the one above */
+function hudStack() {
+  const now = performance.now(); if (now - (DRV.stackT || 0) < 200) return; DRV.stackT = now;
+  const hr = $('hudRoute'), hn = $('hudNext'), rg = $('region'), mi = $('mini'), tr = $('tcRow'); if (!hr) return;
+  const below = e => Math.round((e.offsetTop || 0) + (e.offsetHeight || 0) + 8) + 'px';
+  const box = e => { if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? r : null; };
+  const set = (e, k, v) => { if (e.style[k] !== v) e.style[k] = v; };
+  const ck = DRV.cam === 1; if (hn) set(hn, 'top', ck ? below(hr) : '');
+  if (mi && TOUCH) set(mi, 'top', box(mi) ? below(hr) : '');
+  if (rg && !rg.hidden) {
+    const miOn = !!box(mi), trB = box(tr), t = TOUCH && ck && trB && trB.width > trB.height ? below(tr) : ck && hn ? below(hn) : miOn && mi.offsetTop + mi.offsetHeight > hr.offsetTop + hr.offsetHeight ? below(mi) : below(hr);
+    const side = TOUCH && ck && !(trB && trB.width > trB.height); set(rg, 'left', side ? '14px' : ''); set(rg, 'right', side ? 'auto' : '');
+    set(rg, 'top', t); set(rg, 'maxHeight', '');
+  }
+  /* the small notices in the middle (tunnel, the town banner) move down past whatever box they would sit on */
+  const fixed = ['hudRoute', 'hudNext', 'mini', 'tcRow', 'vbar', 'dbtns', 'tcL', 'tcR', 'tcGas', 'tcBrk', 'speedo', 'prompt', 'region', 'keys', 'whud'].map(id => box($(id))).filter(Boolean);
+  const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+  for (const id of ['tunnelTag', 'whereBig']) {
+    const e = $(id); if (!e || e.hidden) continue; set(e, 'top', ''); let r = box(e); if (!r) continue;
+    for (let k = 0; k < 8; k++) { const h = fixed.find(f => hit(f, r)); if (!h) break; e.style.top = Math.round(h.bottom + 8) + 'px'; r = e.getBoundingClientRect(); }
+    if (r.bottom > innerHeight - 6 || fixed.some(f => hit(f, r))) { set(e, 'top', ''); r = e.getBoundingClientRect(); }
+    fixed.push(r);
+  }
+  /* the town card stops above the buttons and boxes under it */
+  if (rg && !rg.hidden) {
+    const r = box(rg); if (r) { let lim = innerHeight - 8; for (const id of ['tcL', 'tcR', 'tcGas', 'tcBrk', 'dbtns', 'prompt', 'keys', 'speedo', 'mini']) { const b = box($(id)); if (b && b.top > r.top + 20 && Math.min(r.right, b.right) - Math.max(r.left, b.left) > 2) lim = Math.min(lim, b.top - 8); } set(rg, 'maxHeight', Math.max(70, Math.round(lim - r.top)) + 'px'); }
+  }
+}
+function whereHud(o) { // a line in the route box; when it changes, a banner for a moment (no box of its own at the top, where the car buttons are)
+  const el = $('hudWhere'); if (!el) return;
+  const w = whereAt(o.x, o.z), t = w ? (w.sub ? w.prov + ' ' + w.sub : w.prov) : '';
+  if (el.dataset.t === t) return; const first = el.dataset.t === undefined || el.dataset.t === ''; el.dataset.t = t; el.textContent = t;
+  if (!first && t) whereBanner(t);
+}
+function whereBanner(t) {
+  let b = $('whereBig'); if (!b) { b = document.createElement('div'); b.id = 'whereBig'; b.className = 'hud'; $('drive').appendChild(b); }
+  b.textContent = t; b.hidden = false; DRV.stackT = 0; b.style.animation = 'none'; void b.offsetWidth; b.style.animation = ''; clearTimeout(DRV.whereT); DRV.whereT = setTimeout(() => { b.hidden = true; }, 2600);
 }
 function hud(o) {
   const R = DRV.R, r = R.r; whereHud(o);
