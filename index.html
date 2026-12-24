@@ -54,6 +54,7 @@ body.pro .tool.pro{display:flex}
 #legend{position:absolute;left:10px;bottom:10px;background:rgba(10,30,22,.85);border-radius:10px;padding:8px 10px;font-size:12px;display:grid;grid-template-columns:auto auto;gap:3px 10px;pointer-events:none}
 #legend i{display:inline-block;width:22px;height:5px;border-radius:3px;vertical-align:middle;margin-right:4px}
 #zoom{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
+#draftBar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:rgba(10,30,22,.92);border:1px solid var(--line);padding:6px 8px 6px 12px;border-radius:12px;font-size:13px;z-index:5}#draftBar[hidden]{display:none}#draftBar button{border:0;border-radius:8px;padding:6px 12px;font-weight:700;background:#2b5d48}#draftBar #dfOk{background:#f2c230;color:#1a1a1a}
 #zoom button{width:40px;height:40px;border-radius:10px;border:0;background:rgba(10,30,22,.9);font-size:20px;font-weight:700}
 #panel{background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:12px}
 #panel h3{margin:4px 0 8px;font-size:15px;color:var(--dim);font-weight:700}
@@ -148,6 +149,7 @@ body.pro .tool.pro{display:flex}
 .whCenRow{margin:4px 0 6px}.whCenRow button{padding:4px 10px}.whNote{color:#9fb3a8;font-size:12px}
 .whRaw{font-size:11px;color:#9fc4b0;white-space:pre-wrap;margin:8px 0 0;background:rgba(0,0,0,.3);padding:6px;border-radius:6px}
 #tunnelTag{left:50%;top:68px;transform:translateX(-50%);background:rgba(0,0,0,.6);border-radius:10px;padding:6px 14px;font-weight:700}
+#where{left:50%;top:14px;transform:translateX(-50%);background:rgba(10,30,22,.72);border-radius:10px;padding:4px 12px;font-size:13px;font-weight:700;white-space:nowrap;transition:font-size .3s,padding .3s}#where[hidden]{display:none}#where.big{font-size:22px;padding:8px 18px;background:rgba(10,30,22,.88);border:2px solid #f2c230}#drive.ck #where{top:10px}body.touch #where{top:6px;font-size:12px}
 #vbar{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:flex;gap:6px;pointer-events:auto;z-index:3}
 #vbar button{border:2px solid rgba(255,255,255,.6);background:rgba(10,30,22,.75);color:#fff;border-radius:10px;padding:5px 10px;font-weight:700;font-size:13px;line-height:1.2;cursor:pointer;font-family:inherit}
 #vbar button small{display:block;font-size:10px;font-weight:400;opacity:.8}
@@ -256,6 +258,7 @@ body.touch #region{width:min(300px,80vw);top:60px;max-height:calc(100% - 190px);
     <div id="hint"></div>
     <div id="styleBar"></div>
     <div id="legend"></div>
+    <div id="draftBar" hidden><span>점선 끝을 다시 눌러 이어 그려요</span><button id="dfOk">완성</button><button id="dfNo">지우기</button></div>
     <div id="zoom"><button id="zIn">+</button><button id="zOut">−</button><button id="zFit" style="font-size:13px">전체</button></div>
   </div>
   <aside id="panel"></aside>
@@ -1984,6 +1987,7 @@ function draw() {
   if (UI.cut) { const r = UI.cut.r, a = Math.min(UI.cut.i0, UI.cut.i1), b = Math.max(UI.cut.i0, UI.cut.i1); ctx.save(); ctx.strokeStyle = '#ff4d3d'; ctx.lineWidth = clamp(UI.s * 1.2, 6, 12); ctx.lineCap = 'round'; ctx.setLineDash([10, 6]); strokePath(r.pts, a, b); ctx.restore();
     const m = r.pts[Math.round((a + b) / 2)], [x, y] = toS(m[0], m[1]), t = `${((b - a) * DSM / 1000).toFixed(1)}km 철거`; ctx.font = "700 13px 'Noto Sans KR'"; const w = ctx.measureText(t).width + 16; ctx.fillStyle = 'rgba(120,20,10,.92)'; ctx.fillRect(x + 12, y - 30, w, 24); ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(t, x + 20, y - 18); }
   if (UI.stroke && UI.stroke.length > 1) { ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]); strokePath(UI.stroke, 0, UI.stroke.length - 1); ctx.setLineDash([]); }
+  if (UI.draft && UI.draft.length > 1) { ctx.strokeStyle = 'rgba(255,235,120,.95)'; ctx.lineWidth = 2.5; ctx.setLineDash([7, 6]); strokePath(UI.draft, 0, UI.draft.length - 1); ctx.setLineDash([]); const e2 = UI.draft[UI.draft.length - 1], [ex, ey] = toS(e2[0], e2[1]); ctx.beginPath(); ctx.arc(ex, ey, 9, 0, 7); ctx.fillStyle = 'rgba(242,194,48,.9)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke(); }
   if (UI.proPts && UI.proPts.length) {
     const pts = UI.cursor ? UI.proPts.concat([UI.cursor]) : UI.proPts;
     ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]); strokePath(pts, 0, pts.length - 1); ctx.setLineDash([]);
@@ -2094,7 +2098,8 @@ function openExtend(raw) {
   modal(`<h2>${esc(r.num)}번 ${esc(r.name)} 연장</h2><p>${esc(endName)} 쪽 끝에서 더 이어요. 이름·번호는 그대로이고, 차로 수는 새 구간의 교통량에 맞춰져요. 새 구간의 설계 방식은 따로 고를 수 있어요 (지금 이 끝은 ${STYLES[was].name}).</p>
   <label>새 구간 설계 방식</label><div class="stylesw" id="eStyle">${styleBtns(X.r.cls, X.style)}</div>
   <div id="eInfo">${info()}</div>
-  <div class="btns"><button class="btn go" id="eOk">연장하기</button><button class="btn" id="eNo">취소</button></div>`);
+  <div class="btns"><button class="btn go" id="eOk">연장하기</button>${X.auto ? '<button class="btn" id="eNew">새 노선으로</button>' : ''}<button class="btn" id="eNo">취소</button></div>`);
+  if (X.auto) $('eNew').onclick = () => { closeModal(); UI.preview = null; openBuild(raw); }; /* drawn from a road's end: carried on by default, or a road of its own */
   $('eStyle').onclick = e => { const t = e.target.closest('[data-style]'); if (!t || t.dataset.style === X.style) return; const old = X.style; X.style = t.dataset.style;
     const q = makeExtPreview(raw, X);
     if (!q || q.pts.some(p => cellAt(MAP.north, p[0], p[1]))) { toast(q ? '이 방식으로는 나라 밖(중국·러시아)을 지나요' : '이 방식으로는 이어 그릴 수 없어요'); X.style = old; pv = makeExtPreview(raw, X); return; }
@@ -2253,7 +2258,7 @@ function updateStats() {
     $('sStars').title = '전국 이동시간 10% / 20% / 30% 줄이면 별 하나씩';
   } else if (!NET.routes.length) { $('sScore').textContent = '0%'; $('sCap').textContent = '0%'; $('sJam').textContent = '0곳'; $('sStars').textContent = '☆☆☆'; }
   const hint = $('hint');
-  if (UI.tool === 'draw') hint.innerHTML = UI.mode === 'easy' ? '도시에서 도시로 <b>쭉 그어</b> 보세요. 터널, 교량, IC, JC, 휴게소는 알아서 들어가요.' : '지도를 <b>눌러 점을 찍고</b>, 마지막 점에서 <b>두 번 누르거나 Enter</b>로 끝내요. Esc 취소, ⌫ 한 점 지우기.';
+  if (UI.tool === 'draw') hint.innerHTML = UI.mode === 'easy' ? '도시에서 도시로 <b>쭉 그어</b> 보세요. 중간에 손을 떼면 점선으로 남고, 끝을 다시 눌러 이어 그려요. 노선 끝에서 그리면 그 노선이 늘어나요.' : '지도를 <b>눌러 점을 찍고</b>, 마지막 점에서 <b>두 번 누르거나 Enter</b>로 끝내요. Esc 취소, ⌫ 한 점 지우기.';
   else if (UI.tool === 'select') hint.innerHTML = '노선을 눌러 자세히 보거나 고쳐요.';
   else if (UI.tool === 'ic') hint.innerHTML = '노선 위를 눌러 <b>IC</b>를 놓아요. 교량 위와 터널 근처(빨간 구간)는 안 돼요. 터널에 가까우면 램프가 터널 밖에 들어가는 자리로 옮겨요.';
   else if (UI.tool === 'extend') hint.innerHTML = UI.mode === 'easy' ? '노선 끝의 <b>노란 점에서 시작해 쭉 그으면</b> 같은 노선이 길어져요.' : '노선 끝의 <b>노란 점을 누르고</b> 점을 더 찍은 뒤, 마지막 점에서 <b>두 번 눌러</b> 연장해요.';
@@ -2394,11 +2399,26 @@ cv.addEventListener('pointerdown', e => {
   }
   proDown(e);
 });
+/* 간편 모드: a line let go on open ground stays as a dashed draft; pressing its end carries on drawing, 완성 (Enter, a double click) builds it */
+function showDraft(on) { const b = $('draftBar'); if (b) b.hidden = !on; }
+function clearDraft() { if (UI.draft) { UI.draft = null; showDraft(false); } }
+function finishDraft() { const s = UI.draft; if (!s) return; UI.draft = null; showDraft(false); clearTimeout(prevTimer); if (UI.ext) openExtend(s); else openBuild(s); }
+function endsOnSomething(p) { // a town or a road at the end of a line: it is finished there
+  for (const c of MAP.places) { const d = Math.hypot(c.x - p[0], c.y - p[1]); if (d < Math.max(4, c.r * 0.9) && d < (c.city ? 5 : 3)) return true; }
+  return !!nearestRouteSample(NET.routes, p[0], p[1], 3.2);
+}
+/* drawing from the end of a road of the same kind carries that road on (연장), as the 연장 tool does */
+function routeEndAt(sx, sy) { const nat = UI.cls === 'nat'; let best = null, bd = 16; for (const rt of NET.routes) { if (rt.ring || (rt.cls === 'nat') !== nat) continue; for (const E of routeEnds(rt)) { const [x, y] = toS(E.p[0], E.p[1]), d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; best = { r: rt, atEnd: E.atEnd, p: E.p, auto: true }; } } } return best; }
 function proDown(e) {
   const [sx, sy] = evPos(e);
   try { cv.setPointerCapture(e.pointerId); } catch (er) { }
   if (e.button === 1 || e.button === 2 || spaceDown) { UI.pan = [sx, sy, UI.ox, UI.oy]; return; }
   const c = toC(sx, sy);
+  if (UI.mode === 'easy' && UI.draft && (UI.tool === 'draw' || UI.tool === 'extend')) {
+    const d0 = UI.draft[UI.draft.length - 1], [dx, dy] = toS(d0[0], d0[1]);
+    if (Math.hypot(dx - sx, dy - sy) < 26) { UI.stroke = UI.draft; UI.draft = null; showDraft(false); UI.dirty = true; return; }
+    UI.draft = null; showDraft(false); UI.ext = null; UI.preview = null; // a press anywhere else starts afresh
+  }
   if (UI.tool === 'extend') {
     if (!UI.ext) {
       let best = null, bd = 18; for (const rt of NET.routes) if (!rt.ring) for (const E of routeEnds(rt)) { const [x, y] = toS(E.p[0], E.p[1]), d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; best = { r: rt, atEnd: E.atEnd, p: E.p }; } }
@@ -2416,6 +2436,8 @@ function proDown(e) {
     UI.cut = { r: p.r, i0: p.i, i1: p.i }; UI.sel = p.r.id; renderPanel(); UI.dirty = true; return;
   }
   if (UI.tool === 'draw') {
+    const be = (UI.mode === 'easy' || !UI.proPts || !UI.proPts.length) ? routeEndAt(sx, sy) : null;
+    if (be) { UI.ext = be; UI.sel = be.r.id; renderPanel(); if (UI.mode === 'easy') UI.stroke = [be.p.slice()]; else UI.proPts = [be.p.slice()]; UI.preview = null; UI.dirty = true; return; }
     if (UI.mode === 'easy') { UI.stroke = [c]; UI.preview = null; }
     else {
       if (!UI.proPts) UI.proPts = [];
@@ -2461,9 +2483,12 @@ cv.addEventListener('pointerup', e => {
     if (tapPro && tapPro.id === e.pointerId) { const t0 = tapPro.p, p = evPos(e); tapPro = null; if (Math.hypot(p[0] - t0[0], p[1] - t0[1]) < 14) proDown(e); return; } }
   if (UI.pan) { UI.pan = null; return; }
   if (UI.cut && !UI.cut.show) { openCut(); return; }
-  if (UI.stroke) { const s = UI.stroke; UI.stroke = null; let L = 0; for (let i = 1; i < s.length; i++) L += Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]); if (L < 4) { UI.preview = null; UI.ext = null; UI.dirty = true; return; } clearTimeout(prevTimer); if (UI.ext) openExtend(s); else openBuild(s); }
+  if (UI.stroke) { const s = UI.stroke; UI.stroke = null; let L = 0; for (let i = 1; i < s.length; i++) L += Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]); if (L < 4) { UI.preview = null; UI.ext = null; UI.dirty = true; return; }
+    if (!endsOnSomething(s[s.length - 1])) { UI.draft = s; showDraft(true); schedulePreview(s); UI.dirty = true; return; } /* let go on open ground: keep it as a draft */
+    clearTimeout(prevTimer); if (UI.ext) openExtend(s); else openBuild(s); }
 });
-cv.addEventListener('dblclick', () => { if (UI.proPts) finishPro(); });
+cv.addEventListener('dblclick', () => { if (UI.proPts) finishPro(); else if (UI.draft) finishDraft(); });
+$('dfOk').onclick = finishDraft; $('dfNo').onclick = () => { clearDraft(); UI.ext = null; UI.preview = null; UI.dirty = true; };
 cv.addEventListener('contextmenu', e => e.preventDefault());
 function finishPro() { const pts = UI.proPts; UI.proPts = null; clearTimeout(prevTimer); if (!pts || pts.length < 2) { UI.preview = null; UI.ext = null; UI.dirty = true; return; } if (UI.ext) openExtend(pts); else openBuild(pts); }
 function zoomAt(f, sx, sy) { const ns = clamp(UI.s * f, 1.5, 40); const c = toC(sx, sy); UI.s = ns; UI.ox = sx - c[0] * ns; UI.oy = sy - c[1] * ns; UI.dirty = true; }
@@ -2477,8 +2502,8 @@ addEventListener('keydown', e => {
   if (!$('drive').hidden || !$('modal').hidden) return;
   if (e.target.tagName === 'INPUT') return;
   if (e.code === 'Space') { spaceDown = true; e.preventDefault(); }
-  if (e.key === 'Escape') { UI.proPts = null; UI.stroke = null; UI.preview = null; UI.ext = null; UI.cut = null; UI.dirty = true; }
-  if (e.key === 'Enter' && UI.proPts) finishPro();
+  if (e.key === 'Escape') { UI.proPts = null; UI.stroke = null; UI.preview = null; UI.ext = null; UI.cut = null; clearDraft(); UI.dirty = true; }
+  if (e.key === 'Enter' && UI.proPts) finishPro(); else if (e.key === 'Enter' && UI.draft) finishDraft();
   if (e.key === 'Backspace' && UI.proPts) { UI.proPts.pop(); if (UI.proPts.length > 1) schedulePreview(UI.proPts); else UI.preview = null; UI.dirty = true; }
 });
 addEventListener('keyup', e => { if (e.code === 'Space') spaceDown = false; });
@@ -2487,7 +2512,7 @@ $('zOut').onclick = () => { const r = cv.getBoundingClientRect(); zoomAt(1 / 1.3
 $('zFit').onclick = fit;
 $('pToggle').onclick = () => { const f = $('panel').classList.toggle('fold'); document.body.classList.toggle('pfold', f); $('pToggle').textContent = f ? '목록 펴기' : '목록 접기'; };
 document.querySelectorAll('.tool[data-t]').forEach(b => b.onclick = () => setTool(b.dataset.t));
-function setTool(t) { UI.tool = t; UI.proPts = null; UI.stroke = null; UI.preview = null; UI.ext = null; UI.cut = null; UI.dirty = true; document.querySelectorAll('.tool[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t)); cv.style.cursor = t === 'select' ? 'pointer' : 'crosshair'; renderStyleBar(); updateStats(); UI.dirty = true; }
+function setTool(t) { clearDraft(); UI.tool = t; UI.proPts = null; UI.stroke = null; UI.preview = null; UI.ext = null; UI.cut = null; UI.dirty = true; document.querySelectorAll('.tool[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t)); cv.style.cursor = t === 'select' ? 'pointer' : 'crosshair'; renderStyleBar(); updateStats(); UI.dirty = true; }
 $('modeSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; UI.expert = b.dataset.m === 'expert'; UI.mode = UI.expert ? 'pro' : b.dataset.m; if (UI.expert && !UI.dsHint) { UI.dsHint = 1; toast('전문가 모드: 설계속도를 고르면 곡선반경·종단경사·정지시거 기준으로 노선을 검사해요'); } document.body.classList.toggle('pro', UI.mode === 'pro'); $('modeSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); if (UI.mode === 'easy' && (UI.tool === 'ic' || UI.tool === 'rest')) setTool('draw'); else setTool(UI.tool); renderPanel(); save(); };
 $('tTraffic').onclick = () => { UI.traffic = !UI.traffic; $('tTraffic').classList.toggle('on', UI.traffic); updateStats(); UI.dirty = true; };
 $('tHelp').onclick = showHelp;
@@ -2537,8 +2562,13 @@ function showHelp() {
 }
 
 // ---------- patch notes ----------
-const GAME_VER = 110;
+const GAME_VER = 111;
 const NOTES = [
+  ['12월 24일', 'v111', [
+    '간편 모드에서 그리다가 빈 땅에서 손을 떼도 노선이 끊기지 않아요. 점선으로 남고, 끝을 다시 누르면 이어 그려요. 완성은 Enter, 두 번 누르기, 또는 완성 버튼 (로드클럽 Sophisticated님 의견)',
+    '같은 종류 노선의 끝에서 그리기 시작하면 그 노선의 연장으로 붙어요. 따로 만들고 싶으면 "새 노선으로"를 누르세요',
+    '달리는 동안 화면 위에 지금 있는 도·시군이 보이고, 바뀌면 잠깐 크게 나와요. 시군은 가장 가까운 시군 기준이에요 (로드클럽 병곡님 의견)',
+  ]],
   ['12월 24일', 'v110', [
     '아파트보다 높은 교량이 생기던 버그를 고쳤어요. 45 m가 넘는 교량은 피하고, 양옆 산 속 터널로 더 깊이 들어가요',
     '노선 끝이 바닷가 절벽 마을이면 길이 공중에 떠서 끝나던 버그를 고쳤어요',
@@ -7266,8 +7296,24 @@ function driveFrame(now) {
   if (DRV.cam === 1 && G.ck) cockpitOverlay();
   requestAnimationFrame(driveFrame);
 }
+/* 지금 위치: the province (real borders) and the 시·군 (the nearest town of that province: the map has no 시·군 borders), shown at the top,
+   large for a moment when either changes */
+function whereAt(x, z) {
+  const u = x / CELL, v = z / CELL, pv = provAt(u, v); if (!pv) return null;
+  const pk = PROVS.indexOf(pv); if (pk < 0) return null;
+  if (isMetro(pk)) return { prov: PROV_EN[pv] ? PROV_EN[pv][0] : pk === 26 ? '평양직할시' : pk === 27 ? '라선특별시' : pv + '광역시', sub: '' };
+  const pn = PROV_EN[pv] ? PROV_EN[pv][0] : pv;
+  let b = null, bd = 1e9; for (const p of MAP.places) { if (p.prov !== pk) continue; const d = Math.hypot(p.x - u, p.y - v); if (d < bd) { bd = d; b = p; } }
+  return { prov: pn, sub: b ? b.name + (GUN.has(b.name) ? '군' : '시') : '' };
+}
+function whereHud(o) {
+  let el = $('where'); if (!el) { el = document.createElement('div'); el.id = 'where'; el.className = 'hud'; $('drive').appendChild(el); }
+  const w = whereAt(o.x, o.z); if (!w) { el.hidden = true; return; }
+  const t = w.sub ? w.prov + ' ' + w.sub : w.prov; el.hidden = false;
+  if (el.dataset.t !== t) { const first = !el.dataset.t; el.dataset.t = t; el.textContent = t; if (!first) { el.classList.remove('big'); void el.offsetWidth; el.classList.add('big'); clearTimeout(DRV.whereT); DRV.whereT = setTimeout(() => el.classList.remove('big'), 2600); } }
+}
 function hud(o) {
-  const R = DRV.R, r = R.r;
+  const R = DRV.R, r = R.r; whereHud(o);
   if (TOUCH) { const man = DRV.gmode === 'manual'; $('tcGear').textContent = man ? '수동 ' + (DRV.gear || 1) + '단' : '자동'; $('tcSnd').textContent = SND.on ? '소리 끄기' : '소리 켜기'; document.body.classList.toggle('manual', man); }
   $('spd').textContent = Math.round(DRV.v * 3.6);
   $('warp').textContent = DRV.warp > 1 ? '· 3배 빠르게' : '';
