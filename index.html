@@ -2508,8 +2508,11 @@ function showHelp() {
 }
 
 // ---------- patch notes ----------
-const GAME_VER = 107;
+const GAME_VER = 108;
 const NOTES = [
+  ['12월 24일', 'v108', [
+    '마을·도시 옆 방음벽 구간에서 콘크리트 방호벽 앞에 철제 가드레일이 겹쳐 서 있던 것을 없앴어요',
+  ]],
   ['12월 24일', 'v107', [
     '국도와 고속도로가 엇갈리는 곳에 IC가 저절로 생기지 않아요. 국도가 고속도로 위를 다리로 넘어가고, 고속도로 높이는 그대로예요',
     '상세 모드에서 엇갈리는 곳마다 "다리로 지나감"과 IC 형태 중에서 고를 수 있어요',
@@ -2959,7 +2962,15 @@ function noiseWall(R, F, a, b, sd, lat, y0, glassy, rows = 2) { // rows: panels 
   (G.nwAt = G.nwAt || []).push([R, (R.S[a] + R.S[b]) / 2, sd, glassy, R.S[a], R.S[b]]); if (!glassy) (R.bankNW = R.bankNW || []).push([R.S[a], R.S[b], sd]); // signs keep clear of a bank wall
   const o = {}; for (let ss = Math.ceil(R.S[a] / 2) * 2; ss <= R.S[b]; ss += 2) { posAt(R, ss, L, o); ibox('nwPost', o.x, o.y + (y0 + top) / 2, o.z, 0.12, top - y0, 0.18, Math.atan2(o.fx, o.fz)); }
 }
+/* where the town noise barrier (townWall: concrete barrier with panels on it) stands, it is the barrier: no steel rail in front of it */
+function townWallMask(R) {
+  if (R.TWM) return R.TWM; const M = R.M, m = R.TWM = new Uint8Array(M); let run = -1;
+  for (let k = 0; k < M; k++) { const ok = sbarK(R, k) && k > 4 && k < M - 4; if (ok && run < 0) run = k; if ((!ok || k === M - 1) && run >= 0) { const b = k - 1; if (b - run >= 4) for (let j = run; j <= b; j++) m[j] = 1; run = -1; } }
+  return m;
+}
 function roadsideRails(R, ga, gb, sd) {
+  { const tw = townWallMask(R); let any = false; for (let k = ga; k <= gb; k++) if (tw[k]) { any = true; break; }
+    if (any) { let st = -1; for (let k = ga; k <= gb + 1; k++) { const free = k <= gb && !tw[k]; if (free && st < 0) st = k; if (!free && st >= 0) { if (k - 1 - st >= 2) roadsideRails(R, st, k - 1, sd); st = -1; } } return; } }
   const ex = !R.nat, o = {};
   // 국도 in the plain (일반, 자동차전용) keep the plain W-beam where the ground is near the road; on a fill they get the taller
   // rails like an expressway, and in the mountains (산길, 와인딩) at least the thrie beam with the W-beam above it
