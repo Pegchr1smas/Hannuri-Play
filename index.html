@@ -2247,7 +2247,7 @@ function routeDetail(r) {
   { const X = borderCross(r); if (X.length) { h += '<h4>시·도 경계표지</h4>'; for (const x of X) h += li(esc(PROV_EN[x.name][0]) + ' 들어감', '', x.metro ? '<small>시 이름만</small>' : pro ? `<input type="text" class="nmi" data-bdn="${esc(x.name)}" maxlength="12" placeholder="${esc(x.auto)}" value="${esc((r.borderNames || {})[x.name] || '')}" title="표지판 아래 줄 (비우면 자동)">` : `<small>${esc(x.auto)}</small>`, x.i); } }
   h += r.cls === 'nat' ? '<h4>나들목 (입체)</h4>' : '<h4>IC</h4>';
   for (const t of r.terms) h += li(esc(t.name), '종점', '', t.i);
-  for (const [k, c] of r.icList.entries()) h += li(pro ? nameBox('icn', k, c.name) : esc(c.name), '', pro ? `<select data-ict="${k}">${IC_TYPES.map(t => `<option ${t === c.type ? 'selected' : ''}>${t}</option>`).join('')}</select><button class="x" data-icx="${k}" title="지우기">✕</button>` : `<small>${c.type}</small>`, c.i);
+  for (const [k, c] of r.icList.entries()) h += li(pro ? nameBox('icn', k, c.name) : esc(c.name), '', pro ? `<select data-ict="${k}" title="트럼펫형은 먼 쪽 램프가 본선 위(교량)나 아래(통로)로 지나가요">${icOpts(c)}</select><button class="x" data-icx="${k}" title="지우기">✕</button>` : `<small>${c.type}</small>`, c.i);
   if (r.jcList.length) { h += r.cls === 'nat' ? '<h4>다른 도로와 만나는 곳</h4>' : '<h4>JC (분기점)</h4>'; for (const j of r.jcList) h += li(esc(j.jc.name), esc(j.other.num + '번 ' + j.other.name), pro ? `<select data-jct="${esc(j.jc.key)}">${JC_TYPES.map(t => `<option ${t === j.jc.type ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<small>${j.jc.type}</small>`, j.i); }
   if (r.cls !== 'nat' || r.restList.length) { h += '<h4>휴게소</h4>';
   if (!r.restList.length) h += `<div class="li"><small>${pro ? '왼쪽 휴게소 도구로 놓아 보세요' : '없음'}</small></div>`;
@@ -2274,6 +2274,8 @@ function borderCross(r) { const out = []; if (!r.pts || !r.pts.length) return ou
     for (const [nm, to] of [[c, 1], [prev, -1]]) if (PROV_EN[nm] && PROV_EN[prev] && PROV_EN[c] && !out.some(o => o.name === nm)) { const m = isMetro(PROVS.indexOf(nm)), sg = m ? null : borderSign({ name: nm, metro: false, at: r.pts[i] }, 0, null); out.push({ name: nm, metro: m, auto: sg && sg.sub ? sg.sub.ko : '', i }); }
     prev = c; }
   return out; }
+// IC type choices; a trumpet comes two ways: its far ramps cross over the main road on a bridge, or dip under it (older ICs)
+function icOpts(c) { return IC_TYPES.map(t => t === '트럼펫형' ? `<option value="트럼펫형" ${c.type === t && !c.under ? 'selected' : ''}>트럼펫형 (램프 위로)</option><option value="트럼펫형|아래" ${c.type === t && c.under ? 'selected' : ''}>트럼펫형 (램프 아래로)</option>` : `<option value="${t}" ${t === c.type ? 'selected' : ''}>${t}</option>`).join(''); }
 function ensurePro(r) { if (r.mode !== 'pro') { r.mode = 'pro'; r.ics = r.icList.map(c => ({ ...c })); r.rests = r.restList.map(c => ({ ...c })); } }
 function tryChange(fn, ok) { const snap = save(true); fn(); rebuildAll(); if (totalCost() > BUDGET) { load(snap); rebuildAll(); toast('예산이 모자라서 바꿀 수 없어요'); renderPanel(); UI.dirty = true; return; } recompute(); if (ok) ok(); }
 $('panel').addEventListener('click', e => {
@@ -2299,7 +2301,7 @@ $('panel').addEventListener('change', e => {
   else if (t.dataset.f === 'lanes') tryChange(() => { ensurePro(r); r.lanesFixed = +t.value; });
   else if (t.dataset.f === 'style' && STYLES[t.value]) { const st = t.value, before = r.cost; tryChange(() => restyleRoute(r, st), () => toast(`${r.num}번 ${r.name}: ${STYLES[st].name} 설계로 바꿨어요 (공사비 ${r.cost >= before ? '+' : '−'}${fmtMoney(Math.abs(r.cost - before))})`)); }
   else if (t.dataset.bt !== undefined) tryChange(() => { ensurePro(r); const b = r.bridges[+t.dataset.bt]; r.bridgeTypes = r.bridgeTypes || {}; for (const k of Object.keys(r.bridgeTypes)) if (+k >= b.a - 2 && +k <= b.b + 2) delete r.bridgeTypes[k]; r.bridgeTypes[b.a] = t.value; });
-  else if (t.dataset.ict !== undefined) tryChange(() => { ensurePro(r); r.ics[+t.dataset.ict].type = t.value; });
+  else if (t.dataset.ict !== undefined) tryChange(() => { ensurePro(r); const c = r.ics[+t.dataset.ict], [ty, u] = t.value.split('|'); c.type = ty; if (u) c.under = true; else delete c.under; });
   else if (t.dataset.icn !== undefined || t.dataset.rsn !== undefined) { const v = t.value.trim().replace(NAME_SUF, ''); if (!v) { renderPanel(); return; }
     const isIc = t.dataset.icn !== undefined, k = +(isIc ? t.dataset.icn : t.dataset.rsn); ensurePro(r); const L = isIc ? r.ics : r.rests, c = L && L[k]; if (!c) return;
     const suf = (NAME_SUF.exec(c.name) || ['', isIc ? ' IC' : '휴게소'])[0]; c.name = v + suf; save(); recompute(); renderPanel(); UI.dirty = true; toast(`이름을 ${c.name}(으)로 바꿨어요`); }
@@ -2484,8 +2486,14 @@ function showHelp() {
 }
 
 // ---------- patch notes ----------
-const GAME_VER = 105;
+const GAME_VER = 106;
 const NOTES = [
+  ['12월 24일', 'v106', [
+    '상세 모드에서 트럼펫형 IC를 "램프 아래로"로 고를 수 있어요. 먼 쪽 램프가 본선 밑 통로로 지나가고, 본선 높이는 그대로예요',
+    '거리 표시를 ×10으로 하면 터널 안 "출구까지" 표시와 차 안 화면 목록도 ×10으로 나와요',
+    'IC 근처 국도가 램프를 흙둑으로 덮던 곳은 국도가 다리로 넘어가게 고쳤어요',
+    '램프가 다른 램프 위를 지나는 곳은 흙둑 대신 짧은 다리가 돼요',
+  ]],
   ['12월 23일', 'v100~v105', [
     '고속도로 중앙분리대 윗면에 칠해지던 시선유도 색을 없앴어요. 이제 옆면에만 칠해져요',
     '거리표 맨 위 줄이 앞으로 나올 큰 도시로 바뀌어요 (서울→대전→대구→부산). 도로표지 지침처럼 가운데·아래 줄은 다음 IC 두 곳이에요',
@@ -2705,9 +2713,16 @@ function route3D(r) {
   for (let m = 1; m < M; m++) { const x = vc[clamp(Math.round(m / sub), 0, n - 1)]; const f = Math.max(0.18, 1 / (1 + 0.15 * x * x * x * x)) * (R.NZ ? NZ_LIM[R.NZ[m]] / 100 : 1); GF[m] = GF[m - 1] + (S[m] - S[m - 1]) / f; }
   R.GF = GF;
   let avg = 0; for (const x of vc) avg += x; avg /= n; R.vcAvg = avg;
+  // 트럼펫 IC with its far ramps passing under the main road (상세 모드 choice): the main road keeps its own level and
+  // becomes a short bridge (an underpass box) where the two ramps cross beneath it
+  R.uIC = new Set(); R.UND = null;
+  for (const c of r.icList || []) { if (c.type !== '트럼펫형' || !c.under) continue; const k0 = Math.round(clamp(c.i * sub, 0, M - 1)); if (ST[k0] !== 0) continue;
+    const ks = []; let ok = true; for (let k = Math.max(0, k0 - 8); k <= Math.min(M - 1, k0 + 8); k++) if (Math.abs(S[k] - S[k0]) <= UND_HALF) { if (ST[k] !== 0) ok = false; ks.push(k); }
+    if (!ok || ks.length < 2) continue; if (!R.UND) R.UND = new Uint8Array(M); for (const k of ks) { ST[k] = 2; R.UND[k] = 1; } R.uIC.add(c.i); }
   computeSep(R);
   return R;
 }
+const UND_HALF = 24; // half length of the underpass bridge, along the main road (the ramps cross at ±6.5 m)
 // Twin-tube tunnels: like Korean expressways, every tunnel is two separate tubes with rock between them. The two
 // carriageways pull apart gently (up to ~600 m) before a tunnel and come back together after it; where an interchange,
 // junction or rest area is close by the pull-apart is shorter and the tubes a little closer. Tunnels less than 1 km
@@ -3413,7 +3428,7 @@ function disposeWorld() {
 function buildWorld() {
   disposeWorld();
   const world = new THREE.Group(); G.world = world; G.scene.add(world);
-  G.nightGlow = []; G.B = {}; G.I = {}; G.L = {}; G.cullL = []; G.parkV = []; G.signs = []; G.inst = []; G.CQlo = []; G.CQhi = []; G.defer = []; G.sgrp = []; G.tbox = []; G.alarms = []; G.ramps = []; G.rampPaths = []; G.plazas = []; G.icInfo = []; G.restInfo = []; G.jcRamps = []; G.jcPaths = new Map();
+  G.nightGlow = []; G.B = {}; G.I = {}; G.L = {}; G.cullL = []; G.parkV = []; G.signs = []; G.inst = []; G.CQlo = []; G.CQhi = []; G.defer = []; G.sgrp = []; G.tbox = []; G.alarms = []; G.ramps = []; G.rampPaths = []; G.rampGrid = null; G.plazas = []; G.icInfo = []; G.restInfo = []; G.jcRamps = []; G.jcPaths = new Map();
   DRV.R3 = new Map();
   for (const r of NET.routes) DRV.R3.set(r.id, route3D(r));
   // occupancy grid (50m) for buildings/trees
@@ -3437,7 +3452,7 @@ function buildWorld() {
   const tmp = {};
   for (const R of DRV.R3.values()) {
     const r = R.r;
-    for (const c of r.icList) { const k = kOf(R, c.i); if (R.ST[k] !== 0) continue; flat(R.X[k], R.Z[k], R.Y[k] - 0.9, 430, 650); mark(R.X[k], R.Z[k], 520); }
+    for (const c of r.icList) { const k = kOf(R, c.i); if (R.ST[k] !== 0 && !(R.uIC && R.uIC.has(c.i))) continue; flat(R.X[k], R.Z[k], R.Y[k] - 0.9, 430, 650); mark(R.X[k], R.Z[k], 520); }
     for (const c of r.restList) { const k = kOf(R, c.i); for (const sd of [-1, 1]) for (let du = -200; du <= 200; du += 40) { posAt(R, R.S[k] + du, sd * (R.hw + 88), tmp); flat(tmp.x, tmp.z, R.Y[k] - 0.9, 92, 270); mark(tmp.x, tmp.z, 125); } }
   }
   for (const j of NET.jcs) { const R = DRV.R3.get(j.a.id), k = kOf(R, j.ia); mark(R.X[k], R.Z[k], 450); }
@@ -4158,7 +4173,8 @@ function buildRoute(R) {
       }
     }
     if (t === 2) {
-      for (const sd of [-1, 1]) sweep('deck', F, [[sd * (hw + 0.6), 0.02, 0], [sd * (hw + 0.6), -0.7, 0], [sd * (hw - 1.5), -2.6, 0], [sd * 1e-4, -2.6, 1], [sd * 1e-4, 0.02, 1]]);
+      const dd = R.UND && R.UND[a] ? 1.3 : 2.6; // an underpass box has a thin slab, not deep girders
+      for (const sd of [-1, 1]) sweep('deck', F, [[sd * (hw + 0.6), 0.02, 0], [sd * (hw + 0.6), -0.7, 0], [sd * (hw - 1.5), -dd, 0], [sd * 1e-4, -dd, 1], [sd * 1e-4, 0.02, 1]]);
       const bmid = (a + b) >> 1, bhsh = ((R.r.id || 1) * 7919 + a * 31) % 100, burb = urbanAt(R.X[bmid], R.Z[bmid]);
       const bWall = !R.nat && styleKAt(R, bmid) === 'modern' && R.S[b] - R.S[a] > 60 && (burb > 0.15 ? bhsh < 70 : bhsh < 35); // some new bridges carry a clear noise wall on the parapet (near villages, and now and then elsewhere)
       for (const sd of [-1, 1]) { sweep('concrete', F, [[sd * hw, 0, 0], [sd * hw, 1.0, 0], [sd * (hw + 0.55), 1.0, 1], [sd * (hw + 0.55), -0.6, 1]]); if (bWall) continue; /* the noise wall takes the place of the steel handrail */ sweep('rail', F, [[sd * (hw + 0.25), 1.15, 0], [sd * (hw + 0.25), 1.35, 1]]); const o = {}; for (let ss = Math.ceil(R.S[a] / 3) * 3; ss <= R.S[b]; ss += 3) { posAt(R, ss, sd * (hw + 0.25), o); ibox('post', o.x, o.y + 1.1, o.z, 0.07, 0.25, 0.07); } }
@@ -4888,12 +4904,22 @@ function rampLocal(R, s0, side, pts, keyRoad = 'ramp') {
   const ctrl = pts.map(([u, v, h]) => { const o = posAt(R, clamp(s0 + u, 0, R.len), v * side, {}); return [o.x, h === 'm' ? o.y : base + h, o.z]; });
   const path = smoothPath(ctrl, 10); buildRampPath(path, keyRoad); return path;
 }
+// where a local road crosses an IC's or JC's ramp at about its own level or above it, the height the road needs to
+// bridge over it (the ramp's deck plus 6.6 m); a ramp high above on its own bridge is passed under as it is
+function rampOver(x, z, y, hw, ends) { // ends: the local road's own two ends; an IC's road into town is skipped by the road that carries on from it
+  if (!G.rampGrid) { const M = new Map(); (G.rampPaths || []).forEach((P, pi) => { for (let i = 0; i < P.length; i++) { const p = P[i], k = Math.floor(p[0] / 40) * 100000 + Math.floor(p[2] / 40); let a = M.get(k); if (!a) M.set(k, a = []); a.push(p[0], p[1], p[2], pi); } }); G.rampGrid = M; }
+  const cx = Math.floor(x / 40), cz = Math.floor(z / 40); let best = -1e9;
+  const own = pi => { const P = G.rampPaths[pi]; if (!P.isConn || !ends) return false; const e = P[P.length - 1]; return ends.some(([ex, ez]) => Math.hypot(ex - e[0], ez - e[2]) < 90); };
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const a = G.rampGrid.get((cx + dx) * 100000 + cz + dz); if (!a) continue;
+    for (let q = 0; q < a.length; q += 4) { const ry = a[q + 1]; if (ry < y - 10 || ry > y + 8) continue; if (Math.hypot(a[q] - x, a[q + 2] - z) < hw + 6 && !own(a[q + 3])) best = Math.max(best, ry + 6.6); } }
+  return best;
+}
 function buildRampPath(path, keyRoad = 'ramp') {
   if (window.__rampLog) { path.tag = window.__rampTag; window.__rampLog.push(path); }
   const F = pathFrames(path);
   path.bankAt = new Uint8Array(path.length); G.ramps.push({ F, key: keyRoad, path }); (G.rampPaths || (G.rampPaths = [])).push(path);
   for (let i = 0; i < path.length; i++) { const f = F[i]; for (let q = -1; q <= 1; q++) G.CQlo.push(f.x + f.rx * q * 4.6, f.z + f.rz * q * 4.6, f.y - 1.4); }
-  G.defer.push(() => { for (let i = 0; i < path.length; i += 4) { const p = path[i], g = G.surf(p[0], p[2]); if (p[1] - g > 3.5 && path.bankAt[i] !== 3 && !G.onRoad(p[0], p[2], p[1], null)) ibox('pier', p[0], (p[1] - 1 + g - 3) / 2, p[2], 1.6, p[1] - g + 2, 1.6); } });
+  G.defer.push(() => { for (let i = 0; i < path.length; i += 4) { const p = path[i], g = G.surf(p[0], p[2]); if (p[1] - g > 3.5 && path.bankAt[i] !== 3 && !G.onRoad(p[0], p[2], p[1], null) && !(G.rampBelow && G.rampBelow(p[0], p[2], p[1], -1))) ibox('pier', p[0], (p[1] - 1 + g - 3) / 2, p[2], 1.6, p[1] - g + 2, 1.6); } });
 }
 // 변속차로: where an IC/JC ramp leaves or joins the main road a few metres off its edge, pave the taper between them
 // (it used to be bare ground, so the exit line ran over grass and the ground showed through)
@@ -4961,6 +4987,17 @@ function finishRamps() {
         if (Math.hypot(x - px, z - pz) < lim && Math.abs(y - (A.y + (B.y - A.y) * t)) < 1.6) return true; } }
     return false;
   };
+  // another ramp passing beneath this point (a loop under its own entry, a ramp under a ramp)
+  const RAMPS = G.ramps; // kept for the piers, which are placed after G.ramps is cleared
+  const rampBelow = (x, z, y, self) => {
+    const cx = Math.floor(x / RC2), cz = Math.floor(z / RC2);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const a = grid.get((cx + dx) * 100000 + cz + dz); if (!a) continue;
+      for (let q = 0; q < a.length; q += 2) { const ri = a[q]; if (ri === self) continue; const F = RAMPS[ri].F, A = F[a[q + 1]], B = F[a[q + 1] + 1];
+        const ex = B.x - A.x, ez = B.z - A.z, l2 = ex * ex + ez * ez || 1, t = clamp(((x - A.x) * ex + (z - A.z) * ez) / l2, 0, 1), px = A.x + ex * t, pz = A.z + ez * t;
+        if (Math.hypot(x - px, z - pz) < 6 && A.y + (B.y - A.y) * t < y - 2.5) return true; } }
+    return false;
+  };
+  G.rampBelow = rampBelow;
   const inPlaza = (x, y, z) => G.plazas.some(p => { const dx = x - p.x, dz = z - p.z; return Math.abs(dx * p.fx + dz * p.fz) < p.hl && Math.abs(dx * p.fz - dz * p.fx) < p.hw && Math.abs(y - p.y) < 3; });
   const runs = (F, skip, fn) => { let st = -1; for (let i = 0; i <= F.length; i++) { const ok = i < F.length && !skip[i]; if (ok && st < 0) st = i; if (!ok && st >= 0) { if (i - st >= 2) fn(F.slice(st, i)); st = -1; } } };
   G.ramps.forEach((rp, ri) => {
@@ -4974,10 +5011,13 @@ function finishRamps() {
       // where the bank would run onto the main road, another ramp or a toll plaza, a retaining wall drops straight down instead
       const hgt = F.map(f => { const [x, y, z] = at(f, sd * 4.2); return y - G.surf(x, z); });
       const near = (x, y, z) => [-5, 0, 5].some(dy => G.onMain(x, z, y + dy, 2)) || onRamp(x, y, z, ri, 4.5, false) || inPlaza(x, y, z);
-      const bank = F.map((f, i) => { const h = hgt[i]; if (skip[i] || h < 0.4 || h > 9) return false; const w = 1.6 * (h + 0.8);
+      // over another ramp the ramp is a short bridge: no bank or wall may come down onto the ramp beneath
+      const ovr0 = F.map((f, i) => { const h = Math.max(0, hgt[i]), w = 1.6 * (h + 0.8); for (const q of [0, 0.25, 0.5, 0.75, 1, 1.15]) { const [x, y, z] = at(f, sd * (q ? 4.2 + w * q : 0)); if (rampBelow(x, z, y - h * Math.min(1, q), ri)) return true; } return false; });
+      const ovr = ovr0.map((v, i) => { for (let j = Math.max(0, i - 2); j <= Math.min(F.length - 1, i + 2); j++) if (ovr0[j]) return true; return false; });
+      const bank = F.map((f, i) => { const h = hgt[i]; if (skip[i] || ovr[i] || h < 0.4 || h > 9) return false; const w = 1.6 * (h + 0.8);
         for (const q of [0.5, 1]) { const [x, y, z] = at(f, sd * (4.2 + w * q)); if (near(x, y - h * q, z)) return false; } return true; });
-      for (let i = 1; i < F.length - 1; i++) if (bank[i - 1] && bank[i + 1] && !skip[i] && hgt[i] <= 9) bank[i] = true;
-      const wall = F.map((f, i) => !skip[i] && !bank[i] && hgt[i] > 0.4 && hgt[i] <= 9);
+      for (let i = 1; i < F.length - 1; i++) if (bank[i - 1] && bank[i + 1] && !skip[i] && !ovr[i] && hgt[i] <= 9) bank[i] = true;
+      const wall = F.map((f, i) => !skip[i] && !bank[i] && !ovr[i] && hgt[i] > 0.4 && hgt[i] <= 9);
       F.forEach((f, i) => { f.bh = Math.max(0.5, hgt[i]); if (bank[i] || wall[i]) rp.path.bankAt[i] |= sd > 0 ? 1 : 2; });
       runs(F, bank.map(b => !b), S => sweepVar('bank', S, i => { const h = S[i].bh + 0.8; return [[sd * 4.2, 0.02, 0], [sd * (4.2 + 1.6 * h), -h, 1]]; }, 10));
       runs(F, wall.map(b => !b), S => sweepVar('concrete', S, i => [[sd * 4.2, 0.02, 0], [sd * 4.2, -S[i].bh - 0.8, 1]], 10));
@@ -5129,6 +5169,7 @@ function buildLocalRoads() {
     const topOf = q => q.R.Y[q.k] + Math.max(q.R.nat ? 6.6 : 8.6, (q.R.RH ? q.R.RH[q.k] : 0) + 3); // over a 국도 a lower overpass will do (no trucks stacked as high, shorter climb)
     const overPts = [], fullTop = new Float64Array(n);
     const rivNeed = raw.map(p => { const rv = G.riverY(p[0], p[2]); return rv === null ? -1e9 : rv + 5.5; }); // over a river on a bridge, never through the water
+    const rmpEnds = [[raw[0][0], raw[0][2]], [raw[n - 1][0], raw[n - 1][2]]]; // over an IC's or JC's ramp on a bridge, never through it
     const ownEnd = (q, i) => { const R0 = A.kind === 'term' ? A.R : null; if (!R0 || q.R !== R0 || S[i] > 180) return false; const ke = A.d > 0 ? R0.k1 : R0.k0; return Math.abs(q.k - ke) <= 16; }; // a road carrying on from where an expressway ends starts on that expressway's own end, which is no crossing
     for (let i = 0; i < n; i++) { const q = G.expNear(raw[i][0], raw[i][2]); if (!q || q.R.ST[q.k] === 1 || ownEnd(q, i)) continue; if (q.R.ST[q.k] === 2 && q.R.Y[q.k] - gs[i] > 7.5 && (q.R.Y[q.k] - y[i] > 6.5 || q.R.Y[q.k] - gs[i] > 12)) { under.push({ i, q }); continue; } /* the road above is high on a bridge: pass under it, never climb over it (never under a bank: there is no opening through the fill) */ overPts.push(i); fullTop[i] = topOf(q); if (!cross.length || S[i] - S[cross[cross.length - 1].i] > 40) cross.push({ i, top: topOf(q), half: q.R.hw + 16 + q.R.SEP[q.k] }); }
     const raise = () => {
@@ -5139,7 +5180,7 @@ function buildLocalRoads() {
       const ex = new Float64Array(n).fill(-1e9);
       for (const c of cross) { const e0 = c.top - y0[c.i]; for (let j = 0; j < n; j++) { const v = e0 - Math.max(0, Math.abs(S[j] - S[c.i]) - c.half) * 0.065; if (v > ex[j]) ex[j] = v; } }
       for (const i of overPts) if (fullTop[i] - y0[i] > ex[i]) ex[i] = fullTop[i] - y0[i]; // every point that is actually over the expressway (an oblique crossing is long) holds the full height
-      for (let j = 0; j < n; j++) if (rivNeed[j] - y0[j] > ex[j]) ex[j] = rivNeed[j] - y0[j];
+      for (let j = 0; j < n; j++) { if (rivNeed[j] - y0[j] > ex[j]) ex[j] = rivNeed[j] - y0[j]; const rn = rampOver(raw[j][0], raw[j][2], y0[j] + Math.max(0, ex[j]), hw[j], rmpEnds); if (rn - y0[j] > ex[j]) ex[j] = rn - y0[j]; } // the ramp is judged against the height the road already has to reach here
       for (let j = 1; j < n; j++) ex[j] = Math.max(ex[j], ex[j - 1] - 0.065 * (S[j] - S[j - 1]));
       for (let j = n - 2; j >= 0; j--) ex[j] = Math.max(ex[j], ex[j + 1] - 0.065 * (S[j + 1] - S[j]));
       for (let j = 0; j < n; j++) need[j] = ex[j] > -1e8 ? y0[j] + ex[j] : -1e9;
@@ -5493,9 +5534,36 @@ function trumpetSpec(e) {
     nearEntry: [[2, e + STEM, 0], [20, e + 225, 0], [36, e + 185, 0], [62, e + 135, 0], [105, e + 85, 0], [165, e + 42, 0], [240, e + 15, 0], [330, e + 3, 0], [430, e, 'm']]
   };
 }
+// the same trumpet with the far ramps dipping under the main road (older interchanges): the main road stays level,
+// the loop and the far entry run down in a cutting to 7 m below it and come back up to the stem
+const UND_D = 7;
+function trumpetUnder(e) {
+  const T = trumpetSpec(e), D = UND_D;
+  const fe = T.farExit.map(p => p.slice()), fn = T.farEntry.map(p => p.slice());
+  // farExit: level beside the road, then down round the loop, under the road, back up toward the stem
+  const exH = [null, 0, 0, 0, -0.3, -0.8, -1.5, -2.5, -3.5, -4.6, -5.6, -6.4, -6.9, -D, -D, -5.2, -2.8, -0.9, 0];
+  const enH = [0, -0.9, -2.8, -5.2, -D, -D, -6.6, -5.4, -4.1, -2.9, -1.9, -1.1, -0.5, -0.2, 0, 0, null];
+  fe.forEach((p, i) => { if (exH[i] !== null && exH[i] !== undefined) p[2] = exH[i]; });
+  fn.forEach((p, i) => { if (enH[i] !== null && enH[i] !== undefined) p[2] = enH[i]; });
+  return { nearExit: T.nearExit, nearEntry: T.nearEntry, farExit: fe, farEntry: fn };
+}
+// the underpass box: a concrete headwall across the whole road at each end of the short bridge, from the road down
+// below the ramps, with wing walls along the embankment so its end is closed
+function underpassWalls(R, s0, sd, e) {
+  const o = {}, o2 = {};
+  for (const q of [-1, 1]) {
+    const s = s0 + q * (UND_HALF - 0.6), k = idxAt(R, s)[0], hw = R.HW[k] + (R.SEP ? R.SEP[k] : 0), yR = posAt(R, s, 0, o).y;
+    const yaw = Math.atan2(o.fx, o.fz), top = yR - 0.2, bot = yR - UND_D - 1.6;
+    for (let l = -hw - 3; l < hw + 3; l += 4) { posAt(R, s, l + 2, o2); ibox('concrete', o2.x, (top + bot) / 2, o2.z, 4.05, top - bot, 0.9, yaw); }
+    // wing walls: along the road outside each edge, stepping down with the embankment slope
+    for (const sg of [-1, 1]) for (let a = 0; a < 12; a += 3) { const sa = s + q * (a + 1.5); posAt(R, sa, sg * (hw + 1.2), o2); const t = yR - 0.4 - a * 0.25; ibox('concrete', o2.x, (t + bot) / 2, o2.z, 0.7, t - bot, 3.05, yaw); }
+    for (let l = -hw - 2; l <= hw + 2; l += 5) { posAt(R, s - q * 3, l, o2); G.CQlo.push(o2.x, o2.z, yR - UND_D - 1.6); }
+  }
+}
 function buildIC(R, c) {
   const k = kOf(R, c.i), s0 = R.S[k], hw = R.HW[k], e = hw + 4;
-  if (R.ST[k] !== 0) return;
+  const und = !!(R.uIC && R.uIC.has(c.i));
+  if (R.ST[k] !== 0 && !und) return;
   const pl = c.place !== undefined ? MAP.places[c.place] : nearestPlace(R.r.pts[c.i][0], R.r.pts[c.i][1]);
   const sd = c.sd || sideToward(R, k, pl.x, pl.y);
   const info = { R, c, s0, sd, e, place: pl, ramps: [] }; G.icInfo.push(info);
@@ -5504,9 +5572,11 @@ function buildIC(R, c) {
   const base = posAt(R, s0, 0, {}).y, follow = (U, v, h) => typeof h !== 'number' ? h : h + (posAt(R, clamp(s0 + U * sd, 0, R.len), 0, {}).y - base) * clamp(1 - (Math.abs(v) - e) / 120, 0, 1);
   const loc = pts => rampLocal(R, s0, sd, pts.map(([U, v, h]) => [U * sd, v, follow(U, v, h)]));
   if (c.type === '트럼펫형') {
-    const T = trumpetSpec(e);
+    const T = und ? trumpetUnder(e) : trumpetSpec(e);
     for (const nm of ['nearExit', 'nearEntry', 'farExit', 'farEntry']) info.ramps.push(loc(T[nm]));
+    if (und) underpassWalls(R, s0, sd, e);
     info.conn = loc([[0, e + STEM, 0], [0, e + 320, 0], [0, e + 400, 0], [0, e + 480, 0], [0, e + 560, 0], [0, e + 640, 0]]);
+    info.conn.isConn = true;
     if (!R.nat) buildToll(R, k, c.name, 0, sd, e + 400, 0, 0);
   } else {
     // diamond: the crossroad bridges the expressway; each ramp meets it at a flat junction 200 m out
@@ -5533,6 +5603,7 @@ function buildIC(R, c) {
       const main = { pt: (t, lat) => { const p = posAt(R, clamp(s0 + t, 0, R.len), lat, {}); return [p.x, p.y, p.z]; }, e, f: fa, room: q => q > 0 ? R.S[R.k1] - s0 : s0 - R.S[R.k0] };
       for (const qa of [1, -1]) for (const qb of [1, -1]) cloverQuad(main, cross, C, qa, qb, { Rr: 55, gap: 22, D: 0, loopsOnly: true, keyRoad: 'ramp' });
     }
+    info.conn.isConn = true;
     if (!R.nat) buildToll(R, k, c.name, 0, sd, e + 380, H, 0);
   }
 }
@@ -7046,7 +7117,7 @@ function driveFrame(now) {
   const iDes = clamp(Math.round(o.k / (R.sub || SUB)), 0, r.n - 1);
   const tn = r.tunnels.find(t => iDes >= t.a - 1 && iDes <= t.b + 1), bn = r.bridges.find(b => iDes >= b.a && iDes <= b.b);
   if (TK) tag.hidden = true;
-  else if (inT && tn) { DRV.stats.tunnels.add(tn.name); const rem = DRV.d > 0 ? R.S[kOf(R, tn.b)] - DRV.s : DRV.s - R.S[kOf(R, tn.a)]; tag.hidden = false; tag.textContent = `${tn.name} · 출구까지 ${distTxt(Math.max(0, rem))}`; }
+  else if (inT && tn) { DRV.stats.tunnels.add(tn.name); const rem = DRV.d > 0 ? R.S[kOf(R, tn.b)] - DRV.s : DRV.s - R.S[kOf(R, tn.a)]; tag.hidden = false; tag.textContent = `${tn.name} · 출구까지 ${distTxt(Math.max(0, rem) * DIST_X)}`; }
   else if (bn) { DRV.stats.bridges.add(bn.name); tag.hidden = false; tag.textContent = `${bn.name} (${bn.type})`; }
   else tag.hidden = true;
   // camera
@@ -7243,7 +7314,7 @@ function drawCluster(kmh) { // driver display: speed and drive mode, the speed l
   // right: clock, trip, next stop, hi-pass balance
   x.textAlign = 'left'; x.fillStyle = '#e8ecef'; x.font = '600 26px sans-serif'; x.fillText(clockTxt(), 790, 50);
   x.fillStyle = '#9aa3ad'; x.font = '500 22px sans-serif'; x.fillText('주행 ' + (DRV.stats.dist / 1000).toFixed(1) + ' km', 790, 104);
-  const ne = DRV.hudNe && DRV.hudNe[0]; if (ne) { x.fillStyle = '#e8ecef'; x.font = '600 23px sans-serif'; x.fillText(String(ne[1].name).slice(0, 9), 790, 150); x.fillStyle = '#7cc4ff'; x.font = '500 21px sans-serif'; x.fillText(distTxt(ne[0]), 790, 182); }
+  const ne = DRV.hudNe && DRV.hudNe[0]; if (ne) { x.fillStyle = '#e8ecef'; x.font = '600 23px sans-serif'; x.fillText(String(ne[1].name).slice(0, 9), 790, 150); x.fillStyle = '#7cc4ff'; x.font = '500 21px sans-serif'; x.fillText(farTxt(ne[0]), 790, 182); }
   x.fillStyle = '#9aa3ad'; x.font = '500 20px sans-serif'; x.fillText('하이패스 ' + HP.bal.toLocaleString('ko-KR') + '원', 790, 236);
   K.clT.needsUpdate = true;
 }
@@ -7261,8 +7332,8 @@ function drawCenter() { // centre touchscreen: map on the left, the route and wh
   x.textAlign = 'left'; x.fillStyle = '#ffffff'; x.font = '700 28px sans-serif'; x.fillText(DRV.trk ? (DRV.trk.road || '일반도로') : String(r.name).slice(0, 8), px + 78, my + 34);
   x.fillStyle = '#9aa3ad'; x.font = '500 22px sans-serif'; x.fillText(DRV.trk ? (DRV.trk.dest ? DRV.trk.dest + ' 방향' : '') : (DRV.d > 0 ? r.endName : r.startName) + ' 방향', px + 78, my + 64);
   let yy = my + 120; const rows = (DRV.hudNe || []).slice(0, 3);
-  for (const [d, e] of rows) { x.fillStyle = '#e8ecef'; x.font = '600 24px sans-serif'; x.fillText(String(e.name).slice(0, 10), px, yy); x.textAlign = 'right'; x.fillStyle = '#7cc4ff'; x.fillText(distTxt(d), w - 22, yy); x.textAlign = 'left'; yy += 48; }
-  if (!DRV.trk && DRV.hudEnd !== undefined) { x.fillStyle = '#9aa3ad'; x.font = '500 22px sans-serif'; x.fillText('종점', px, yy); x.textAlign = 'right'; x.fillText(distTxt(DRV.hudEnd), w - 22, yy); x.textAlign = 'left'; }
+  for (const [d, e] of rows) { x.fillStyle = '#e8ecef'; x.font = '600 24px sans-serif'; x.fillText(String(e.name).slice(0, 10), px, yy); x.textAlign = 'right'; x.fillStyle = '#7cc4ff'; x.fillText(farTxt(d), w - 22, yy); x.textAlign = 'left'; yy += 48; }
+  if (!DRV.trk && DRV.hudEnd !== undefined) { x.fillStyle = '#9aa3ad'; x.font = '500 22px sans-serif'; x.fillText('종점', px, yy); x.textAlign = 'right'; x.fillText(farTxt(DRV.hudEnd), w - 22, yy); x.textAlign = 'left'; }
   // bottom bar
   x.fillStyle = '#16191d'; x.fillRect(0, h - 56, w, 56); x.fillStyle = '#c9ced4'; x.font = '600 24px sans-serif'; x.textAlign = 'center';
   ['🚗', '22.0°', '♪ FM 95.9', SND.on ? '🔊' : '🔇'].forEach((t, i) => x.fillText(t, 128 + i * 256, h - 28));
