@@ -169,6 +169,7 @@ body.pro .tool.pro{display:flex}
 #region .rclose{margin-top:6px;border:1px solid rgba(255,255,255,.6);background:transparent;color:#fff;border-radius:8px;padding:3px 10px;font-size:12px;cursor:pointer;font-family:inherit}
 #dbtns{position:absolute;right:14px;bottom:110px;display:flex;flex-direction:column;gap:8px}
 #dbtns button{border:2px solid #fff;background:rgba(10,30,22,.8);border-radius:10px;padding:7px 12px;font-weight:700}
+#dVolL{display:flex;align-items:center;gap:6px;border:2px solid #fff;background:rgba(10,30,22,.8);border-radius:10px;padding:5px 10px;font-weight:700;font-size:13px;color:#fff}#dVolL input{width:110px;accent-color:#3ccf6e}#dVolL b{min-width:34px;text-align:right;font-size:12px}#drive.ck #dVolL{padding:2px 8px;background:rgba(10,30,22,.7)}
 #loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0e1a15;font-size:18px;font-weight:700}
 #loading[hidden]{display:none}
 @media(max-width:900px){main{grid-template-columns:56px 1fr}#panel{position:fixed;right:0;top:auto;bottom:0;left:56px;max-height:42vh;z-index:5;border-top:1px solid var(--line)}.stats{gap:10px}.bar{width:90px}}
@@ -273,14 +274,14 @@ body.touch #region{width:min(300px,80vw);top:60px;max-height:calc(100% - 190px);
   <div class="hud" id="speedo"><b id="spd">0</b><small>km/h <span id="warp"></span></small><small id="clk" style="opacity:.85"></small></div>
   <div class="hud" id="prompt" hidden></div>
   <div class="hud" id="whud" hidden></div>
-  <div class="hud" id="keys"><kbd>↑</kbd> 가속 <kbd>↓</kbd> 브레이크 <kbd>Space</kbd> 급제동 <kbd>←</kbd><kbd>→</kbd> 핸들(A·D)<br><kbd>E</kbd> 진출·휴게소 <kbd>V</kbd> 시점(운전석·본넷·뒤·하늘) <kbd>C</kbd> 차 바꾸기 <kbd>F</kbd> 자유 주행 <kbd>G</kbd> 자동/수동 <kbd>Z</kbd><kbd>X</kbd> 기어 <kbd>M</kbd> 소리 <kbd>T</kbd> 빠르게 <kbd>N</kbd> 시간 +3시간 <kbd>H</kbd> 레이싱 핸들 <kbd>Esc</kbd> 설계로</div>
+  <div class="hud" id="keys"><kbd>↑</kbd> 가속 <kbd>↓</kbd> 브레이크 <kbd>Space</kbd> 급제동 <kbd>←</kbd><kbd>→</kbd> 핸들(A·D)<br><kbd>E</kbd> 진출·휴게소 <kbd>V</kbd> 시점(운전석·본넷·뒤·하늘) <kbd>C</kbd> 차 바꾸기 <kbd>F</kbd> 자유 주행 <kbd>G</kbd> 자동/수동 <kbd>Z</kbd><kbd>X</kbd> 기어 <kbd>M</kbd> 소리 <kbd>[</kbd><kbd>]</kbd> 소리 크기 <kbd>T</kbd> 빠르게 <kbd>N</kbd> 시간 +3시간 <kbd>H</kbd> 레이싱 핸들 <kbd>Esc</kbd> 설계로</div>
   <div id="vbar"></div>
   <div id="flash"></div>
   <div class="hud" id="crash" hidden></div>
   <div id="tc"><button id="tcL" class="steer" data-k="ArrowLeft">◀</button><button id="tcR" class="steer" data-k="ArrowRight">▶</button><button id="tcBrk" data-k="ArrowDown">브레이크</button><button id="tcGas" data-k="ArrowUp">가속</button>
-    <div id="tcRow"><button data-tap="e">E 진출</button><button data-tap="v">시점</button><button data-tap="c">차</button><button data-tap="g" id="tcGear">자동</button><button class="gear" data-tap="z">−</button><button class="gear" data-tap="x">+</button><button data-tap="m" id="tcSnd">소리</button><button data-tap="Escape">설계로</button></div>
+    <div id="tcRow"><button data-tap="e">E 진출</button><button data-tap="v">시점</button><button data-tap="c">차</button><button data-tap="g" id="tcGear">자동</button><button class="gear" data-tap="z">−</button><button class="gear" data-tap="x">+</button><button data-tap="m" id="tcSnd">소리</button><button data-tap="[" id="tcVdn">소리−</button><button data-tap="]" id="tcVup">소리+</button><button data-tap="Escape">설계로</button></div>
     <div id="tcTip" hidden>휴대폰을 가로로 돌리면 더 넓게 보여요</div></div>
-  <div id="dbtns" style="pointer-events:auto"><button id="dView">시점 바꾸기</button><button id="dWheel">핸들 설정 (H)</button><button id="dBack">설계로 돌아가기</button></div>
+  <div id="dbtns" style="pointer-events:auto"><label id="dVolL" title="소리 크기 (M: 끄고 켜기)">소리 <input type="range" id="dVol" min="0" max="100" step="5"> <b id="dVolT"></b></label><button id="dView">시점 바꾸기</button><button id="dWheel">핸들 설정 (H)</button><button id="dBack">설계로 돌아가기</button></div>
   <div id="loading">길을 까는 중…</div>
 </div>
   <div id="whl" hidden><div class="whBox">
@@ -2508,8 +2509,14 @@ function showHelp() {
 }
 
 // ---------- patch notes ----------
-const GAME_VER = 108;
+const GAME_VER = 109;
 const NOTES = [
+  ['12월 24일', 'v109', [
+    '주행 중 소리 크기를 막대로 조절할 수 있어요. [ ] 키로도 줄이고 키워요 (휴대폰은 소리−/소리+ 버튼)',
+    '나가는곳 표지를 실제처럼 바꿨어요. 왼쪽 검은 칸에 출구 번호, 나가는곳/Exit와 ↗, 아래 판에 가는 곳 이름이 있어요',
+    '휴게소로 들어가는 길에 나가는곳 표지가 서던 버그를 고쳤어요',
+    '클로버형 JC에서 도로가 휘어 있으면 바깥 연결로 하나가 빠지던 버그를 고쳤어요',
+  ]],
   ['12월 24일', 'v108', [
     '마을·도시 옆 방음벽 구간에서 콘크리트 방호벽 앞에 철제 가드레일이 겹쳐 서 있던 것을 없앴어요',
   ]],
@@ -3183,11 +3190,18 @@ const SIGN_DRAW = {
     const km = Math.floor(o.m / 10); x.fillStyle = '#fff'; fitText(x, String(km), w * 0.84, gh * 0.85, 800); x.fillText(String(km), w / 2, g0 + gh / 2);
     x.fillStyle = '#111'; x.font = `900 ${h * 0.3}px ${SIGNF}`; x.fillText('.' + (o.m % 10), w / 2, g0 + gh + (h - g0 - gh) / 2);
   },
-  gore(x, w, h, o) { // 나가는곳: at the nose where an exit ramp splits off, white "나가는곳 / EXIT" and a slanted arrow on green
-    signBase(x, w, h, '#0a6b45'); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.textAlign = 'left';
-    fitText(x, '나가는곳', w * 0.6, h * 0.34); x.fillText('나가는곳', w * 0.07, h * 0.38);
-    fitText(x, 'EXIT', w * 0.4, h * 0.2, 700); x.fillText('EXIT', w * 0.07, h * 0.72);
-    arrowUR(x, w * 0.84, h * 0.5, h * 0.3);
+  gore(x, w, h, o) { // 나가는곳 at the nose where an exit ramp splits off: exit number in a black box, white "나가는곳 / Exit" and ↗ on green
+    signBase(x, w, h, '#0a6b45'); x.textBaseline = 'middle';
+    let x0 = w * 0.06;
+    if (o.eno) { const b = h * 0.8, bx = h * 0.08; x.fillStyle = '#111'; x.fillRect(bx, (h - b) / 2, b, b); x.fillStyle = '#fff'; x.textAlign = 'center'; fitText(x, String(o.eno), b * 0.86, b * 0.66, 800); x.fillText(String(o.eno), bx + b / 2, h / 2 + b * 0.03); x0 = bx + b + h * 0.12; }
+    x.fillStyle = '#fff'; x.textAlign = 'left'; const tw = w - x0 - h * 0.62;
+    fitText(x, '나가는곳', tw, h * 0.38); x.fillText('나가는곳', x0, h * 0.31);
+    fitText(x, 'Exit', tw * 0.7, h * 0.32, 700); x.fillText('Exit', x0, h * 0.73);
+    arrowUR(x, w - h * 0.34, h * 0.7, h * 0.24);
+  },
+  goreDest(x, w, h, o) { // the plate under the 나가는곳 sign: where the exit goes
+    signBase(x, w, h, '#0a6b45'); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.textAlign = 'center';
+    const t = o.dests.join(', '); fitText(x, t, w * 0.86, h * 0.6); x.fillText(t, w / 2, h * 0.53);
   },
   ic(x, w, h, o) { // exit advance sign as on Korean expressways: row 1 destination (Korean big, English small beside it) with a ↗ arrow, row 2 route shield + nearby sight or town, distance bottom right
     signBase(x, w, h); const pad = w * 0.045, big = h * 0.27, y1 = h * 0.36;
@@ -4893,6 +4907,7 @@ function buildFacilities(R) {
       const gap = Math.abs(e.s - prevS);
       if (e.type === 'ic') { // advance signs measured from where the off-ramp leaves (430 m before the IC)
         const dest = e.name.replace(/\s*IC$/, ''), sub = icSub(e, dest), sx = e.s - d * 430, nl = Math.max(lnAt(R, sx), 1);
+        (R.gores = R.gores || []).push({ s: e.s - d * 430, d, no: e.no, dests: [dest, sub && !sub.park ? sub.ko : null] });
         for (const D of [2000, 1000, 500, 150]) if (D + 430 < gap - 150 || D === 150) {
           const sign = { kind: 'ic', o: { name: e.name, dist: D, dest, rno: nRoadNo(dest), marks: icMarks(e, dest), no: e.no, tab: dest, sub } };
           if (D >= 1000 && nl >= 3) gantry(d, sx - d * D, sign); else cant(d, sx - d * D, sign, 7.6, 3.1);
@@ -4902,6 +4917,7 @@ function buildFacilities(R) {
         const o = e.jc.other, jp = posAt(R, e.s, 0, {});
         const ways = [o.startName, o.endName].map(n => { const pl = MAP.places.find(p => p.name === n); let dir = ''; if (pl) { const dx = pl.x * CELL - jp.x, dz = pl.y * CELL - jp.z; dir = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? '동E' : '서W') : (dz > 0 ? '남S' : '북N'); } return { name: n, dir }; });
         const tab = e.name.replace(/\s*(JC|IC|입체교차로|교차로)$/, '') + (/JC$/.test(e.name) ? '분기점' : '');
+        (R.gores = R.gores || []).push({ s: e.s - d * 430, d, no: e.no, dests: ways.map(w => w.name) });
         for (const D of [2000, 1000]) if (D < gap - 150) gantry(d, e.s - d * D, { kind: 'jc', o: { name: e.name, dist: D, num: o.num, onat: o.cls === 'nat', ways, rname: o.name, no: e.no, tab } });
         // at the junction itself: the lane sign over the split (through lanes ↓ to the next major city, the exit lane ↗ to the other road)
         if (500 < gap - 150) { const sS = e.s - d * 500, a0 = posAt(R, sS, 0, {}), a1 = posAt(R, clamp(sS + d * 3000, 0, R.len), 0, {}), ddx = a1.x - a0.x, ddz = a1.z - a0.z;
@@ -4998,7 +5014,7 @@ function buildTapers() {
       const RF = outer.map((v, i) => ({ x: v[0], y: v[1] - 0.025, z: v[2], rx: -v[4] * sd, ry: 0, rz: v[3] * sd, ux: 0, uy: 1, uz: 0, s: i * 5 }));
       const RF2 = RF.map(f => ({ ...f, x: f.x - f.rx * 0.1, z: f.z - f.rz * 0.1 }));
       sweep('rail', RF2, wbShape(0, 1), 4); wbPostsF(RF2, 0, 1, 'refW');
-      if (dir === sd) { // an exit (the ramp leaves ahead of the traffic on this side): a 나가는곳 sign in the gore, where ramp and road have parted
+      if (dir === sd && !P.isRest) { // an exit (the ramp leaves ahead of the traffic on this side): a 나가는곳 sign in the gore, where ramp and road have parted (not at a rest area)
         const step = end === 0 ? 1 : -1, oo = {};
         for (let i = end, n2 = 0; i >= 0 && i < P.length && n2 < 60; i += step, n2++) { const pp = P[i];
           let bk2 = bk, bd = 1e9; for (let k = Math.max(0, bk - 30); k <= Math.min(R.M - 1, bk + 30); k++) { const d2 = Math.hypot(pp[0] - R.X[k], pp[2] - R.Z[k]); if (d2 < bd) { bd = d2; bk2 = k; } }
@@ -5006,7 +5022,11 @@ function buildTapers() {
           if (gap < 3.2) continue; if (gap > 14 || R.ST[bk2] !== 0) break;
           const sG = R.S[bk2] + ((pp[0] - R.X[bk2]) * R.FX[bk2] + (pp[2] - R.Z[bk2]) * R.FZ[bk2]); posAt(R, clamp(sG, 0, R.len), sd * (R.HW[bk2] + gap * 0.5), oo);
           const y0 = Math.max(oo.y, G.surf ? G.surf(oo.x, oo.z) : oo.y);
-          addSign({ kind: 'gore', x: oo.x, y: y0 + 1.75 + 0.55, z: oo.z, nx: -oo.fx * sd, nz: -oo.fz * sd, w: 1.9, h: 1.1, depth: 0.06, o: {}, pole: { b: y0 - 0.3, w: 0.12, t: y0 + 2.85 } });
+          /* as on the real road: exit number in a black box, 나가는곳 / Exit with ↗, and the places below on a plate of their own */
+          let gi = null, gd = 900; for (const g of R.gores || []) if (g.d === sd && Math.abs(g.s - sG) < gd) { gd = Math.abs(g.s - sG); gi = g; }
+          const dests = gi ? gi.dests.filter(Boolean).slice(0, 2) : [];
+          addSign({ kind: 'gore', x: oo.x, y: y0 + 2.75, z: oo.z, nx: -oo.fx * sd, nz: -oo.fz * sd, w: 3.2, h: 1.1, depth: 0.06, o: { eno: gi ? gi.no : 0 }, pole: { b: y0 - 0.3, w: 0.12, t: y0 + 3.25 } });
+          if (dests.length) addSign({ kind: 'goreDest', x: oo.x, y: y0 + 1.84, z: oo.z, nx: -oo.fx * sd, nz: -oo.fz * sd, w: 3.2, h: 0.62, depth: 0.06, o: { dests } });
           break; }
       }
       break;
@@ -5841,6 +5861,7 @@ function buildRest(R, c) {
     // ramp runs beside the road for a while, then bends out gently into the lot's aisle; leaving is the same in reverse
     const rin = rampLocal(R, s0, sd, [[-sd * 450, hw + 4, 'm'], [-sd * 380, hw + 5, lerp(hin, eIn, 0.12)], [-sd * 310, hw + 9, lerp(hin, eIn, 0.35)], [-sd * 245, hw + 18, lerp(hin, eIn, 0.68)], [-sd * 195, hw + 27, lerp(hin, eIn, 0.93)], [-sd * 170, hw + 30, eIn]]);
     const rout = rampLocal(R, s0, sd, [[sd * 170, hw + 30, eOut], [sd * 195, hw + 27, lerp(hout, eOut, 0.93)], [sd * 245, hw + 18, lerp(hout, eOut, 0.68)], [sd * 310, hw + 9, lerp(hout, eOut, 0.35)], [sd * 380, hw + 5, lerp(hout, eOut, 0.12)], [sd * 450, hw + 4, 'm']]);
+    rin.isRest = rout.isRest = true; /* no 나가는곳 sign at a rest area's ramp */
     const rampLo1 = G.CQlo.length;
     G.restInfo.push({ R, c, s0, sd, y: Y + 0.06, ty: (x, z) => Y + 0.06 + tiltY(x, z), rin, rout });
     const PAINT = 0.09, carYaw = u => Q(u, 60).yaw + Math.PI / 2;
@@ -5972,18 +5993,22 @@ function cloverQuad(A, B, C, qa, qb, o) {
     const D = Math.min(Math.max(o.D, far + 150), roomI - 20, roomO - 20);
     if (D >= far + 90) {
       const ux = dirO[0] + dirI[0], uz = dirO[1] + dirI[1], ul = Math.hypot(ux, uz) || 1, tx = dirO[0] - dirI[0], tz = dirO[1] - dirI[1], tl = Math.hypot(tx, tz) || 1;
-      const S0 = at(I, D, I.R.e), E0 = at(O, D, O.R.e);
-      let best = null;
-      for (let off = 40; off <= 140 && !best; off += 20) {
+      let best = null, S0, E0;
+      /* where the quadrant is wide or the roads bend, the first try can cut across the loop or back over a road:
+         then reach further out along both roads and swing wider before giving the ramp up */
+      for (const DD of [D, D + 120, D + 240, D + 360]) { if (best || DD > Math.min(roomI, roomO) - 20 && DD !== D) break;
+      S0 = at(I, DD, I.R.e); E0 = at(O, DD, O.R.e);
+      for (let off = 40; off <= (DD === D ? 140 : 260) && !best; off += 20) {
         const M = [cx + ux / ul * (Rr + off), 0, cz + uz / ul * (Rr + off)], tM = [tx / tl, tz / tl];
         const k1 = Math.hypot(M[0] - S0[0], M[2] - S0[2]), k2 = Math.hypot(E0[0] - M[0], E0[2] - M[2]);
         const pts = hermite(S0, inI, M, tM, k1, 24).concat(hermite(M, tM, E0, dirO, k2, 24).slice(1));
         // clear of the loop, and never back over either road
-        const ok = pts.every((p, i) => { if (Math.hypot(p[0] - cx, p[2] - cz) < Rr + 26) return false; if (i < 4 || i > pts.length - 5) return true; for (const Rd of [O, I]) { const la = Rd.s * ((p[0] - C[0]) * Rd.n[0] * Rd.s + (p[2] - C[1]) * Rd.n[1] * Rd.s), al = armDist(Rd, p[0], p[2]); if (al > -20 && Math.abs(la) < Rd.R.e - 2) return false; } return true; });
+        let why = ''; const ok = pts.every((p, i) => { if (Math.hypot(p[0] - cx, p[2] - cz) < Rr + 26) { why = 'loop@' + i + '/' + pts.length; return false; } if (i < 4 || i > pts.length - 5) return true; for (const Rd of [O, I]) { const al = armDist(Rd, p[0], p[2]); if (al <= -20) continue; /* measured from the road itself, which may bend away from its line at the crossing */ const c0 = Rd.R.pt(Rd.q * al, 0), la = Math.hypot(p[0] - c0[0], p[2] - c0[2]); if (Math.abs(la) < Rd.R.e - 2) { why = (Rd === O ? 'roadO' : 'roadI') + '@' + i + '/' + pts.length + ' al' + Math.round(al) + ' la' + Math.round(la); return false; } } return true; }); if (!ok && window.__cqDbg) window.__cqDbg.push([DD, off, why]);
         if (ok) best = pts;
-      }
+      } }
       if (best) { best[0] = S0; best[best.length - 1] = E0; out.outer = smoothPath(fixH(best), 10); put(out.outer, 'outer'); }
-    }
+      else if (window.__cqDbg) window.__cqDbg.push(['nofit', qa, qb, Math.round(D), Math.round(far), Math.round(Rr)]);
+    } else if (window.__cqDbg) window.__cqDbg.push(['short', qa, qb, Math.round(D), Math.round(far), Math.round(roomI), Math.round(roomO)]);
   }
   if (window.__rampLog) window.__rampTag = tg;
   return out;
@@ -6851,7 +6876,7 @@ const ENG = { // gear tops in km/h, idle and shift rpm, firing pulses per turn, 
   bus: { g: [16, 30, 46, 64, 84, 999], idle: 600, lo: 1100, hi: 2100, cyl: 3, tone: 0.6, diesel: 1 },
   truck: { g: [14, 26, 40, 56, 74, 999], idle: 580, lo: 1050, hi: 2000, cyl: 3, tone: 0.55, diesel: 1 }
 };
-const SND = { on: (() => { try { return localStorage.getItem('hannuri-sound') !== 'off'; } catch (e) { return true; } })(), ctx: null, gear: 0, rpm: 800, joint: 0, lastSt: 0 };
+const SND = { on: (() => { try { return localStorage.getItem('hannuri-sound') !== 'off'; } catch (e) { return true; } })(), vol: (() => { try { const v = parseFloat(localStorage.getItem('hannuri-vol')); return isFinite(v) ? clamp(v, 0, 1) : 0.8; } catch (e) { return 0.8; } })(), ctx: null, gear: 0, rpm: 800, joint: 0, lastSt: 0 };
 function sndNoise(c, sec, brown) { const n = c.sampleRate * sec, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (brown) { l = (l + 0.02 * w) / 1.02; d[i] = l * 3.5; } else d[i] = w; } return b; }
 function sndIR(c, sec, decay) { // a concrete tube: dense reflections dying away over about two seconds, darker as they fade
   const n = Math.floor(c.sampleRate * sec), b = c.createBuffer(2, n, c.sampleRate);
@@ -6862,7 +6887,7 @@ function sndInit() {
   if (SND.ctx || typeof AudioContext === 'undefined' && typeof webkitAudioContext === 'undefined') return;
   const c = SND.ctx = new (window.AudioContext || window.webkitAudioContext)(), N = () => c.createGain(), F = (type, f, q) => { const x = c.createBiquadFilter(); x.type = type; x.frequency.value = f; if (q !== undefined) x.Q.value = q; return x; };
   const comp = c.createDynamicsCompressor ? c.createDynamicsCompressor() : null; // keeps a loud moment (a truck beside you in a tunnel) from clipping
-  const out = SND.master = N(); out.gain.value = SND.on ? 0.85 : 0; if (comp) { comp.threshold.value = -14; comp.ratio.value = 4; out.connect(comp); comp.connect(c.destination); } else out.connect(c.destination);
+  const out = SND.master = N(); out.gain.value = SND.on ? sndGain() : 0; if (comp) { comp.threshold.value = -14; comp.ratio.value = 4; out.connect(comp); comp.connect(c.destination); } else out.connect(c.destination);
   // tunnel: a real reverb plus a low boom, faded in while inside
   const wet = SND.wet = N(); wet.gain.value = 0; const cv = c.createConvolver ? c.createConvolver() : null; if (cv) { cv.buffer = sndIR(c, 2.4, 2.6); cv.connect(wet); } wet.connect(out);
   const bus = SND.bus = N(); const boom = SND.boom = F('lowshelf', 180); boom.gain.value = 0; bus.connect(boom); boom.connect(out); if (cv) bus.connect(cv);
@@ -6900,7 +6925,16 @@ function sndThump(strength, bright) { // expansion joint (two quick knocks, fron
     ng.gain.setValueAtTime(0.0001, t + dt); ng.gain.exponentialRampToValueAtTime(0.3 * strength * k * (bright ? 2 : 1), t + dt + 0.005); ng.gain.exponentialRampToValueAtTime(0.0001, t + dt + (bright ? 0.45 : 0.07)); n.connect(f); f.connect(ng); ng.connect(SND.bus); n.start(t + dt); n.stop(t + dt + 0.6);
   }
 }
-function sndToggle() { SND.on = !SND.on; if (!SND.on) try { speechSynthesis.cancel(); } catch (e) { } try { localStorage.setItem('hannuri-sound', SND.on ? 'on' : 'off'); } catch (e) { } if (!SND.ctx && SND.on) sndInit(); if (SND.ctx) { SND.master.gain.setTargetAtTime(SND.on ? 0.9 : 0, SND.ctx.currentTime, 0.05); if (SND.on) SND.ctx.resume(); } toast(SND.on ? '소리 켜짐 (M으로 끄기)' : '소리 꺼짐 (M으로 켜기)'); }
+/* 소리 크기: 0~100 % (saved); the curve is gentle at the low end so small steps still change something you can hear */
+function sndGain() { return 1.06 * Math.pow(SND.vol, 1.6); }
+function sndSetVol(v, say) {
+  SND.vol = clamp(Math.round(v * 20) / 20, 0, 1); try { localStorage.setItem('hannuri-vol', String(SND.vol)); } catch (e) { }
+  if (SND.vol > 0 && !SND.on) { SND.on = true; try { localStorage.setItem('hannuri-sound', 'on'); } catch (e) { } }
+  if (!SND.ctx && SND.on) sndInit(); if (SND.ctx) { SND.master.gain.setTargetAtTime(SND.on ? sndGain() : 0, SND.ctx.currentTime, 0.05); if (SND.on) SND.ctx.resume(); }
+  sndVolUI(); if (say) toast('소리 크기 ' + Math.round(SND.vol * 100) + '%');
+}
+function sndVolUI() { const r = $('dVol'), t = $('dVolT'); if (r) r.value = Math.round(SND.vol * 100); if (t) t.textContent = SND.on ? Math.round(SND.vol * 100) + '%' : '꺼짐'; }
+function sndToggle() { SND.on = !SND.on; if (!SND.on) try { speechSynthesis.cancel(); } catch (e) { } try { localStorage.setItem('hannuri-sound', SND.on ? 'on' : 'off'); } catch (e) { } if (!SND.ctx && SND.on) sndInit(); if (SND.ctx) { SND.master.gain.setTargetAtTime(SND.on ? sndGain() : 0, SND.ctx.currentTime, 0.05); if (SND.on) SND.ctx.resume(); } sndVolUI(); toast(SND.on ? '소리 켜짐 (M으로 끄기)' : '소리 꺼짐 (M으로 켜기)'); }
 // gearbox: automatic shifts by speed with a little hysteresis; manual (G key) keeps the gear the player picks with Z/X.
 // In manual the engine revs with speed in that gear, hits the limiter at its top, bogs if the gear is too tall, and brakes the car off the throttle.
 function gearTop(E, g) { return g < E.g.length - 1 ? E.g[g] * 1.08 : (VEH_T[DRV.vt] || VEH_T.sedan).vmax; }
@@ -6992,7 +7026,7 @@ function sndAlarm(t, stopped) {
   else if (kind === 'birds') { if (t >= SND.alNext) { const f0 = 2600 + Math.random() * 2200, d = 0.06 + Math.random() * 0.07, o = SND.bdO, gg = SND.bdG.gain; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * (Math.random() < 0.5 ? 0.7 : 1.25), t + d); gg.cancelScheduledValues(t); gg.setValueAtTime(0.0001, t); gg.exponentialRampToValueAtTime(0.5, t + 0.01); gg.exponentialRampToValueAtTime(0.0001, t + d); SND.alNext = t + d + (Math.random() < 0.25 ? 0.5 + Math.random() * 0.6 : 0.04 + Math.random() * 0.12); } }
   else if (kind === 'voice' && bd < 200 && t - SND.voiceT > 7.5) { // a chime, then the spoken warning (the browser's Korean voice), quieter the further away
     SND.voiceT = t; const c = SND.ctx; for (const [f, dt] of [[1046.5, 0], [784, 0.42]]) { const o = c.createOscillator(), gg = c.createGain(); o.frequency.value = f; gg.gain.setValueAtTime(0.0001, t + dt); gg.gain.exponentialRampToValueAtTime(0.5, t + dt + 0.02); gg.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.9); o.connect(gg); gg.connect(SND.alG); o.start(t + dt); o.stop(t + dt + 1); }
-    setTimeout(() => { try { if (!SND.on || !DRV.on) return; const u = new SpeechSynthesisUtterance('졸음운전 위험! 안전운전, 안전운전.'); u.lang = 'ko-KR'; if (SND.koV) u.voice = SND.koV; u.rate = 1.05; u.volume = clamp(g * 2, 0.12, 1); speechSynthesis.speak(u); } catch (e) { } }, 900);
+    setTimeout(() => { try { if (!SND.on || !DRV.on) return; const u = new SpeechSynthesisUtterance('졸음운전 위험! 안전운전, 안전운전.'); u.lang = 'ko-KR'; if (SND.koV) u.voice = SND.koV; u.rate = 1.05; u.volume = clamp(g * 2, 0.12, 1) * Math.min(1, SND.vol * 1.25); speechSynthesis.speak(u); } catch (e) { } }, 900);
   }
 }
 // cabin chimes (not part of the road soundscape, so no tunnel echo): 띵동 for the hi-pass unit, a quicker double 띵동 띵동 for a speed camera ahead
@@ -7008,7 +7042,7 @@ function sndChime(kind) {
 }
 function sndSay(text, ms) { // the browser's Korean voice; nothing happens without one (the toast still shows the words)
   SND.said = text; if (!SND.on || typeof window === 'undefined' || !window.speechSynthesis || SND.koVoice === false) return;
-  setTimeout(() => { try { if (!SND.on) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'ko-KR'; if (SND.koV) u.voice = SND.koV; u.rate = 1.05; u.volume = 0.9; speechSynthesis.speak(u); } catch (e) { } }, ms || 0);
+  setTimeout(() => { try { if (!SND.on) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'ko-KR'; if (SND.koV) u.voice = SND.koV; u.rate = 1.05; u.volume = 0.9 * Math.min(1, SND.vol * 1.25); speechSynthesis.speak(u); } catch (e) { } }, ms || 0);
 }
 // hi-pass: passing a toll plaza booth line on an expressway. The first one starts a trip (입구), the next one ends it and pays
 // 900 won + 44.3 won a km (passenger car, rounded to 100 won) from a card balance kept between sessions; a run that starts on an expressway counts from there.
@@ -7036,7 +7070,8 @@ function hipassStep(o) {
 }
 function sndVoices() { try { const vs = speechSynthesis.getVoices(); if (!vs.length) return; SND.koV = vs.find(v => /^ko/i.test(v.lang)) || null; SND.koVoice = !!SND.koV; } catch (e) { SND.koVoice = false; } }
 if (typeof window !== 'undefined' && window.speechSynthesis) { sndVoices(); try { speechSynthesis.onvoiceschanged = sndVoices; } catch (e) { } } else SND.koVoice = false;
-addEventListener('keydown', e => { if ($('drive').hidden) return; if (!SND.ctx && SND.on) sndInit(); else if (SND.ctx && SND.on && SND.ctx.state !== 'running') SND.ctx.resume(); if (e.key === 'm' || e.key === 'M' || e.key === 'ㅡ') sndToggle(); });
+addEventListener('keydown', e => { if ($('drive').hidden) return; if (!SND.ctx && SND.on) sndInit(); else if (SND.ctx && SND.on && SND.ctx.state !== 'running') SND.ctx.resume(); if (e.key === 'm' || e.key === 'M' || e.key === 'ㅡ') sndToggle(); if (e.key === '[') sndSetVol(SND.vol - 0.1, true); if (e.key === ']') sndSetVol(SND.vol + 0.1, true); });
+{ const r = $('dVol'); if (r) { r.oninput = () => sndSetVol(r.value / 100, false); r.onchange = () => r.blur(); r.onpointerup = () => setTimeout(() => r.blur(), 0); } sndVolUI(); }
 addEventListener('pointerdown', () => { if ($('drive').hidden) return; if (!SND.ctx && SND.on) sndInit(); else if (SND.ctx && SND.on && SND.ctx.state !== 'running') SND.ctx.resume(); });
 function headlights(inT) {
   const car = G.veh && G.veh.car; if (!car) return;
