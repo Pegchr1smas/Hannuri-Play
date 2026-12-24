@@ -783,6 +783,10 @@ const STRUCT_NAMES = { G: '토공', T: '터널', B: '교량' };
 const BRIDGE_TYPES = ['거더교', '아치교', '사장교', '현수교'];
 const IC_TYPES = ['트럼펫형', '다이아몬드형', '클로버형'];
 const JC_TYPES = ['트럼펫형', '클로버형', '터빈형'];
+/* a trumpet IC's far ramps go under the main road unless the player picked "램프 위로" (under: false) */
+/* where a 국도 and a 고속도로 cross, the 국도 just passes over on a bridge unless the player picked an IC there */
+function natPass(a, b, x, y) { return (a.cls === 'nat') !== (b.cls === 'nat') && !JC_TYPES.includes(NET.jcTypes[jcKey(a.id, b.id, x, y)]); }
+function icUnder(c) { return c.type === '트럼펫형' && c.under !== false; }
 const COST = { G: 300, T: 1200, '거더교': 900, '아치교': 1400, '사장교': 2200, '현수교': 3000 }; // 억원/km, 4차로
 const LANE_F = { 2: 0.6, 4: 1, 6: 1.35, 8: 1.7, 10: 2.05 };
 // 국도 (national roads): zones along the route. 0 일반 (at-grade crossings, 80 km/h), 1 자동차전용 (interchanges, 90 km/h), 2 산길 (two lanes over the hills, 60 km/h)
@@ -1307,6 +1311,8 @@ function deriveRoute(r, earlier) {
     for (const c of cross.concat(pass)) {
       const ib = Math.round(c.ib), hb = c.o.h[clamp(ib, 0, c.o.h.length - 1)];
       const ia = Math.round(c.ia);
+      const lift = c.x !== undefined && r.cls !== 'nat' && c.o.cls === 'nat' && c.o.st[clamp(ib, 0, c.o.st.length - 1)] !== 'T' && natPass(r, c.o, c.x, c.y);
+      if (lift && h[ia] >= hb - 11) { c.lift = true; continue; } /* the earlier 국도 is lifted over this road afterwards (rebuildAll), so this road keeps its own profile */
       if (h[ia] < hb - 11) { c.under = true; for (let k = -1; k <= 1; k++) if (ia + k >= 0 && ia + k < n) fixedMax.push([ia + k, hb - 11.5]); continue; } // stays well below
       for (let k = -1; k <= 1; k++) if (ia + k >= 0 && ia + k < n) fixedMin.push([ia + k, hb + 11.5]);
       const sb = c.o.st[clamp(ib, 0, c.o.st.length - 1)];
@@ -1450,16 +1456,31 @@ function autoRests(r, avoid) {
 }
 function jcKey(a, b, x, y) { return [Math.min(a, b), Math.max(a, b), Math.round(x), Math.round(y)].join(':'); }
 
+/* raise a 국도 smoothly so that it clears a later 고속도로 at sample ib (top = the height its deck needs there),
+   then let the high stretch be bridge; returns true when the 국도 is (now) above */
+function liftOver(o, ib, top) {
+  if (!o.h || ib < 1 || ib > o.n - 2) return false;
+  const d = top - o.h[ib], wk = k => { const t = 1 - Math.abs(k) / 11; return t * t * (3 - 2 * t); };
+  if (d > 0) for (let k = -10; k <= 10; k++) { const j = ib + k; if (j >= 0 && j < o.n) o.h[j] += d * wk(k); }
+  let ch = false; for (let k = -10; k <= 10; k++) { const j = ib + k; if (j < 0 || j >= o.n || o.st[j] !== 'G') continue; if (o.h[j] - o.terr[j] > 10 || Math.abs(k) <= 2) { o.st[j] = 'B'; ch = true; } }
+  if (ch) nameStructs(o);
+  return true;
+}
 // Build everything from route list (in creation order)
 const NET = { routes: [], jcs: [], jcTypes: {} };
 function rebuildAll() {
   const done = [];
   NET.jcs = [];
+  for (const r of NET.routes) r.xpass = [];
   for (const r of NET.routes) {
     deriveRoute(r, done);
     for (const c of r.cross) {
       const x = c.x, y = c.y, p = nearestPlace(x, y);
       const key = jcKey(r.id, c.o.id, x, y);
+      if (natPass(r, c.o, x, y)) { /* no junction: one road bridges over the other */
+        if (c.lift) liftOver(c.o, Math.round(c.ib), r.h[Math.round(c.ia)] + 11.5) && (c.under = true);
+        const nm = p.name + ' 부근'; r.xpass.push({ key, name: nm, other: c.o, i: Math.round(c.ia), x, y }); c.o.xpass.push({ key, name: nm, other: r, i: Math.round(c.ib), x, y });
+        continue; }
       const jn = (r.cls === 'nat') !== (c.o.cls === 'nat') ? ' IC' : r.cls === 'nat' ? ' 입체교차로' : ' JC';
       NET.jcs.push({ key, a: r, ia: Math.round(c.ia), b: c.o, ib: Math.round(c.ib), x, y, kind: 'cross', name: p.name + jn, nat: r.cls === 'nat' || c.o.cls === 'nat', type: NET.jcTypes[key] || '클로버형', over: !!c.over });
     }
@@ -1476,7 +1497,7 @@ function rebuildAll() {
   const cnt = {}; for (const j of NET.jcs) { cnt[j.name] = (cnt[j.name] || 0) + 1; if (cnt[j.name] > 1) j.name = j.name.replace(/ (JC|IC|입체교차로|교차로)$/, cnt[j.name] + ' $1'); }
   for (const r of NET.routes) {
     const jcIdx = [];
-    for (const j of NET.jcs) { if (j.a === r) jcIdx.push(j.ia); if (j.b === r) jcIdx.push(j.ib); }
+    for (const j of NET.jcs) { if (j.a === r) jcIdx.push(j.ia); if (j.b === r) jcIdx.push(j.ib); } for (const q of r.xpass || []) jcIdx.push(q.i);
     if (r.mode !== 'pro' || !r.ics) r.icsAuto = autoICs(r, jcIdx);
     r.icList = (r.mode === 'pro' && r.ics) ? r.ics.filter(c => c.i < r.n) : r.icsAuto;
     r.terms = [];
@@ -2005,7 +2026,7 @@ function previewDerive(r, others = NET.routes) {
   deriveRoute(r, others);
   r.icList = autoICs(r, r.cross.map(c => Math.round(c.ia)).concat(r.tees.map(t => t.ia)), others); r.terms = []; r.restList = UI.mode === 'easy' && r.id === -1 && !r.ext && r.cls !== 'nat' ? autoRests(r, r.icList.map(c => c.i)) : [];
   r.xList = r.cls === 'nat' ? natXings(r, r.cross.map(c => Math.round(c.ia)).concat(r.tees.map(t => t.ia))) : [];
-  r.jcList = r.cross.map(c => ({ i: c.ia, jc: { a: r, type: '클로버형' } })).concat(r.tees.map(t => ({ i: t.ia, jc: { a: r, type: '트럼펫형' } })));
+  r.jcList = r.cross.filter(c => (r.cls === 'nat') === (c.o.cls === 'nat')).map(c => ({ i: c.ia, jc: { a: r, type: '클로버형' } })).concat(r.tees.map(t => ({ i: t.ia, jc: { a: r, type: '트럼펫형' } })));
   laneZones(r); if (r.nz) r.xList = r.xList.filter(x => r.nz[x.i] !== 1); r.cost = routeCost(r);
 }
 const styleBtns = (cls, cur) => styleKeys(cls).map(k => `<button data-style="${k}" class="${k === cur ? 'on' : ''}">${STYLES[k].name}<small>${STYLES[k].sub}</small></button>`).join('');
@@ -2141,7 +2162,7 @@ function openBuild(raw) {
   const pro = UI.mode === 'pro';
   const sumHtml = r => { const tl = r.tunnels.reduce((s, t) => s + t.len, 0) / 1000, bl = r.bridges.reduce((s, b) => s + b.len, 0) / 1000;
     return `<div><b>${r.lenKm.toFixed(1)}km</b><small>길이</small></div><div><b>${r.tunnels.length}곳</b><small>터널 ${tl.toFixed(1)}km</small></div><div><b>${r.bridges.length}곳</b><small>교량 ${bl.toFixed(1)}km</small></div>
-  ${r.cls === 'nat' ? `<div><b>${r.icList.length + r.cross.length + r.tees.length}곳</b><small>입체 나들목</small></div><div><b>${(r.xList || []).length}곳</b><small>평면 교차로</small></div><div><b>${natZoneKm(r)[1].toFixed(1)}km</b><small>자동차전용</small></div>` : `<div><b>${r.icList.length + 2 - r.tees.length}곳</b><small>IC</small></div><div><b>${r.cross.length + r.tees.length}곳</b><small>JC</small></div><div><b>${r.restList.length}곳</b><small>휴게소</small></div>`}`; };
+  ${r.cls === 'nat' ? `<div><b>${r.icList.length + r.jcList.length}곳</b><small>입체 나들목</small></div><div><b>${(r.xList || []).length}곳</b><small>평면 교차로</small></div><div><b>${natZoneKm(r)[1].toFixed(1)}km</b><small>자동차전용</small></div>` : `<div><b>${r.icList.length + 2 - r.tees.length}곳</b><small>IC</small></div><div><b>${r.cross.length + r.tees.length}곳</b><small>JC</small></div><div><b>${r.restList.length}곳</b><small>휴게소</small></div>`}`; };
   modal(`<h2>${nat ? '새 국도 건설' : '새 고속도로 건설'}</h2>
   <div class="row2"><div><label>노선 이름</label><input type="text" id="bName" maxlength="20" value="${esc(name)}"></div><div><label>노선 번호</label><input type="number" id="bNum" min="1" max="999" value="${num}"></div></div>
   <label>설계 방식</label><div class="stylesw" id="bStyle">${styleBtns(r.cls, r.style)}</div>
@@ -2248,7 +2269,8 @@ function routeDetail(r) {
   h += r.cls === 'nat' ? '<h4>나들목 (입체)</h4>' : '<h4>IC</h4>';
   for (const t of r.terms) h += li(esc(t.name), '종점', '', t.i);
   for (const [k, c] of r.icList.entries()) h += li(pro ? nameBox('icn', k, c.name) : esc(c.name), '', pro ? `<select data-ict="${k}" title="트럼펫형은 먼 쪽 램프가 본선 위(교량)나 아래(통로)로 지나가요">${icOpts(c)}</select><button class="x" data-icx="${k}" title="지우기">✕</button>` : `<small>${c.type}</small>`, c.i);
-  if (r.jcList.length) { h += r.cls === 'nat' ? '<h4>다른 도로와 만나는 곳</h4>' : '<h4>JC (분기점)</h4>'; for (const j of r.jcList) h += li(esc(j.jc.name), esc(j.other.num + '번 ' + j.other.name), pro ? `<select data-jct="${esc(j.jc.key)}">${JC_TYPES.map(t => `<option ${t === j.jc.type ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<small>${j.jc.type}</small>`, j.i); }
+  if (r.jcList.length) { h += r.cls === 'nat' ? '<h4>다른 도로와 만나는 곳</h4>' : '<h4>JC (분기점)</h4>'; for (const j of r.jcList) h += li(esc(j.jc.name), esc(j.other.num + '번 ' + j.other.name), pro ? `<select data-jct="${esc(j.jc.key)}">${(j.jc.kind === 'cross' && (r.cls === 'nat') !== (j.other.cls === 'nat') ? '<option value="다리">다리로 지나감 (IC 없음)</option>' : '') + JC_TYPES.map(t => `<option ${t === j.jc.type ? 'selected' : ''}>${t}</option>`).join('')}</select>` : `<small>${j.jc.type}</small>`, j.i); }
+  if ((r.xpass || []).length) { h += r.cls === 'nat' ? '<h4>고속도로와 엇갈리는 곳</h4>' : '<h4>국도와 엇갈리는 곳</h4>'; for (const q of r.xpass) h += li(esc(q.name), esc(q.other.num + '번 ' + q.other.name), pro ? `<select data-jct="${esc(q.key)}" title="국도가 다리로 넘어가요. IC 형태를 고르면 그 자리에 IC가 생겨요"><option value="다리" selected>다리로 지나감 (IC 없음)</option>${JC_TYPES.map(t => `<option value="${t}">IC · ${t}</option>`).join('')}</select>` : '<small>다리로 지나감</small>', q.i); }
   if (r.cls !== 'nat' || r.restList.length) { h += '<h4>휴게소</h4>';
   if (!r.restList.length) h += `<div class="li"><small>${pro ? '왼쪽 휴게소 도구로 놓아 보세요' : '없음'}</small></div>`;
   for (const [k, c] of r.restList.entries()) h += li(pro ? nameBox('rsn', k, c.name) : esc(c.name), '', pro ? `<button class="x" data-rsx="${k}" title="지우기">✕</button>` : '', c.i); }
@@ -2275,7 +2297,7 @@ function borderCross(r) { const out = []; if (!r.pts || !r.pts.length) return ou
     prev = c; }
   return out; }
 // IC type choices; a trumpet comes two ways: its far ramps cross over the main road on a bridge, or dip under it (older ICs)
-function icOpts(c) { return IC_TYPES.map(t => t === '트럼펫형' ? `<option value="트럼펫형" ${c.type === t && !c.under ? 'selected' : ''}>트럼펫형 (램프 위로)</option><option value="트럼펫형|아래" ${c.type === t && c.under ? 'selected' : ''}>트럼펫형 (램프 아래로)</option>` : `<option value="${t}" ${t === c.type ? 'selected' : ''}>${t}</option>`).join(''); }
+function icOpts(c) { return IC_TYPES.map(t => t === '트럼펫형' ? `<option value="트럼펫형" ${c.type === t && !icUnder(c) ? 'selected' : ''}>트럼펫형 (램프 위로)</option><option value="트럼펫형|아래" ${c.type === t && icUnder(c) ? 'selected' : ''}>트럼펫형 (램프 아래로)</option>` : `<option value="${t}" ${t === c.type ? 'selected' : ''}>${t}</option>`).join(''); }
 function ensurePro(r) { if (r.mode !== 'pro') { r.mode = 'pro'; r.ics = r.icList.map(c => ({ ...c })); r.rests = r.restList.map(c => ({ ...c })); } }
 function tryChange(fn, ok) { const snap = save(true); fn(); rebuildAll(); if (totalCost() > BUDGET) { load(snap); rebuildAll(); toast('예산이 모자라서 바꿀 수 없어요'); renderPanel(); UI.dirty = true; return; } recompute(); if (ok) ok(); }
 $('panel').addEventListener('click', e => {
@@ -2301,7 +2323,7 @@ $('panel').addEventListener('change', e => {
   else if (t.dataset.f === 'lanes') tryChange(() => { ensurePro(r); r.lanesFixed = +t.value; });
   else if (t.dataset.f === 'style' && STYLES[t.value]) { const st = t.value, before = r.cost; tryChange(() => restyleRoute(r, st), () => toast(`${r.num}번 ${r.name}: ${STYLES[st].name} 설계로 바꿨어요 (공사비 ${r.cost >= before ? '+' : '−'}${fmtMoney(Math.abs(r.cost - before))})`)); }
   else if (t.dataset.bt !== undefined) tryChange(() => { ensurePro(r); const b = r.bridges[+t.dataset.bt]; r.bridgeTypes = r.bridgeTypes || {}; for (const k of Object.keys(r.bridgeTypes)) if (+k >= b.a - 2 && +k <= b.b + 2) delete r.bridgeTypes[k]; r.bridgeTypes[b.a] = t.value; });
-  else if (t.dataset.ict !== undefined) tryChange(() => { ensurePro(r); const c = r.ics[+t.dataset.ict], [ty, u] = t.value.split('|'); c.type = ty; if (u) c.under = true; else delete c.under; });
+  else if (t.dataset.ict !== undefined) tryChange(() => { ensurePro(r); const c = r.ics[+t.dataset.ict], [ty, u] = t.value.split('|'); c.type = ty; c.under = !!u; });
   else if (t.dataset.icn !== undefined || t.dataset.rsn !== undefined) { const v = t.value.trim().replace(NAME_SUF, ''); if (!v) { renderPanel(); return; }
     const isIc = t.dataset.icn !== undefined, k = +(isIc ? t.dataset.icn : t.dataset.rsn); ensurePro(r); const L = isIc ? r.ics : r.rests, c = L && L[k]; if (!c) return;
     const suf = (NAME_SUF.exec(c.name) || ['', isIc ? ' IC' : '휴게소'])[0]; c.name = v + suf; save(); recompute(); renderPanel(); UI.dirty = true; toast(`이름을 ${c.name}(으)로 바꿨어요`); }
@@ -2486,8 +2508,13 @@ function showHelp() {
 }
 
 // ---------- patch notes ----------
-const GAME_VER = 106;
+const GAME_VER = 107;
 const NOTES = [
+  ['12월 24일', 'v107', [
+    '국도와 고속도로가 엇갈리는 곳에 IC가 저절로 생기지 않아요. 국도가 고속도로 위를 다리로 넘어가고, 고속도로 높이는 그대로예요',
+    '상세 모드에서 엇갈리는 곳마다 "다리로 지나감"과 IC 형태 중에서 고를 수 있어요',
+    '트럼펫형 IC는 이제 처음부터 "램프 아래로"예요. 상세 모드에서 "램프 위로"로 바꿀 수 있어요',
+  ]],
   ['12월 24일', 'v106', [
     '상세 모드에서 트럼펫형 IC를 "램프 아래로"로 고를 수 있어요. 먼 쪽 램프가 본선 밑 통로로 지나가고, 본선 높이는 그대로예요',
     '거리 표시를 ×10으로 하면 터널 안 "출구까지" 표시와 차 안 화면 목록도 ×10으로 나와요',
@@ -2716,7 +2743,7 @@ function route3D(r) {
   // 트럼펫 IC with its far ramps passing under the main road (상세 모드 choice): the main road keeps its own level and
   // becomes a short bridge (an underpass box) where the two ramps cross beneath it
   R.uIC = new Set(); R.UND = null;
-  for (const c of r.icList || []) { if (c.type !== '트럼펫형' || !c.under) continue; const k0 = Math.round(clamp(c.i * sub, 0, M - 1)); if (ST[k0] !== 0) continue;
+  for (const c of r.icList || []) { if (!icUnder(c)) continue; const k0 = Math.round(clamp(c.i * sub, 0, M - 1)); if (ST[k0] !== 0) continue;
     const ks = []; let ok = true; for (let k = Math.max(0, k0 - 8); k <= Math.min(M - 1, k0 + 8); k++) if (Math.abs(S[k] - S[k0]) <= UND_HALF) { if (ST[k] !== 0) ok = false; ks.push(k); }
     if (!ok || ks.length < 2) continue; if (!R.UND) R.UND = new Uint8Array(M); for (const k of ks) { ST[k] = 2; R.UND[k] = 1; } R.uIC.add(c.i); }
   computeSep(R);
